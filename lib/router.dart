@@ -48,6 +48,7 @@ import 'demo/demo_data.dart' show kPresentationMode;
 import 'services/legal_policy_service.dart';
 import 'screens/legal/published_policy_screen.dart';
 import 'package:mitra_student/services/telemetry_service.dart';
+import 'constants/pref_keys.dart'; // A5: shared key names
 
 /// Fires a screen_view telemetry event on every route push/replace, so the
 /// dashboard's screen_views analytics populate. Uses the TelemetryService
@@ -212,7 +213,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (loggedIn &&
           user?.isStudent == true &&
           !_openWithoutConsent(path) &&
-          !(ref.read(sharedPreferencesProvider).getBool('consentGiven') ??
+          !(ref
+                  .read(sharedPreferencesProvider)
+                  .getBool(PrefKeys.consentGiven) ??
               false)) {
         // A newer published Privacy Policy: straight to the consent screen
         // (location and language are already set for this student).

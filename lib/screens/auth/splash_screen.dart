@@ -18,6 +18,7 @@ import '../../models/user.dart';
 import '../../services/app_version_gate.dart';
 import 'update_required_screen.dart';
 import '../../widgets/mitra_scaffold.dart';
+import '../../constants/pref_keys.dart'; // A5: shared key names
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -135,7 +136,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
           _nextRoute = '/setup';
         } else {
           final prefs = await SharedPreferences.getInstance();
-          final bool consentGiven = prefs.getBool('consentGiven') ?? false;
+          final bool consentGiven =
+              prefs.getBool(PrefKeys.consentGiven) ?? false;
           final String homeRoute =
               role == 'teacher' ? '/teacher/home' : '/student/home';
           _nextRoute = consentGiven ? '/greeting?next=$homeRoute' : '/location';
@@ -144,7 +146,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         // No one is logged in. Check SharedPreferences to see if we skip Onboarding.
         final prefs = await SharedPreferences.getInstance();
         final bool hasCompletedOnboarding =
-            prefs.getBool('onboardingComplete') ?? false;
+            prefs.getBool(PrefKeys.onboardingComplete) ?? false;
 
         _nextRoute = hasCompletedOnboarding ? '/login' : '/onboarding';
       }

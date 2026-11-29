@@ -30,6 +30,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/achievement_models.dart';
+import '../constants/pref_keys.dart'; // A5: shared key names
 
 class DeviceOwner {
   DeviceOwner._();
@@ -55,12 +56,12 @@ class DeviceOwner {
   static bool _isStudentKey(String k) =>
       (k.startsWith('mp_') && k != 'mp_mastery_pct') ||
       k.startsWith('fun_') ||
-      k == 'consentGiven' ||
-      k == 'consentDate' ||
-      k == 'consentPendingGrant' ||
-      k == 'consentWithdrawn' ||
-      k == 'classLockedAt' ||
-      k == 'app_lang';
+      k == PrefKeys.consentGiven ||
+      k == PrefKeys.consentDate ||
+      k == PrefKeys.consentPendingGrant ||
+      k == PrefKeys.consentWithdrawn ||
+      k == PrefKeys.classLockedAt ||
+      k == PrefKeys.appLang;
 
   /// Makes [uid]'s progress the live set. Runs one at a time. Returns true
   /// when the live data changed (screens reading prefs should refresh).

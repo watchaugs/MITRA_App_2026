@@ -33,12 +33,13 @@ import '../../providers/telemetry_provider.dart';
 import '../../services/telemetry_enums.dart';
 import '../../providers/tr_ext.dart';
 import '../../providers/translation_provider.dart'; // ✨ OTA TRANSLATION ENGINE
+import '../../constants/pref_keys.dart'; // A5: shared key names
 
 // ── Constants ────────────────────────────────────────────────
 
 abstract class _SetupKeys {
-  static const onboardingComplete = 'onboardingComplete';
-  static const classLockedAt = 'classLockedAt';
+  static const onboardingComplete = PrefKeys.onboardingComplete;
+  static const classLockedAt = PrefKeys.classLockedAt;
 }
 
 abstract class _SetupRoutes {

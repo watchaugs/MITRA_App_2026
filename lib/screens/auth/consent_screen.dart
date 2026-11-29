@@ -25,15 +25,16 @@ import '../../services/legal_policy_service.dart';
 import 'state_language_map.dart';
 
 import '../../providers/tr_ext.dart';
+import '../../constants/pref_keys.dart'; // A5: shared key names
 // ── Constants ────────────────────────────────────────────────
 
 abstract class ConsentKeys {
-  static const consentGiven = 'consentGiven';
-  static const consentDate = 'consentDate';
+  static const consentGiven = PrefKeys.consentGiven;
+  static const consentDate = PrefKeys.consentDate;
   // A grant the server hasn't recorded yet (offline at consent time). Sent
   // later by AuthNotifier.onTerritoryResolved; kept per student by
   // DeviceOwner.
-  static const pendingGrant = 'consentPendingGrant';
+  static const pendingGrant = PrefKeys.consentPendingGrant;
 }
 
 abstract class ConsentRoutes {
@@ -111,7 +112,7 @@ class _ConsentPersistence {
       final prefs = await SharedPreferences.getInstance();
       await Future.wait([
         prefs.setBool(ConsentKeys.consentGiven, true),
-        if (uid != null) prefs.setString('consentOwner', uid),
+        if (uid != null) prefs.setString(PrefKeys.consentOwner, uid),
         prefs.setString(
             ConsentKeys.consentDate, DateTime.now().toIso8601String()),
       ]);
@@ -234,7 +235,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setBool(ConsentKeys.consentGiven, true);
         final uid = ref.read(currentUserProvider)?.id;
-        if (uid != null) await prefs.setString('consentOwner', uid);
+        if (uid != null) await prefs.setString(PrefKeys.consentOwner, uid);
       }
       if (!consentRequired && mounted) {
         context.go(widget.nextRoute);

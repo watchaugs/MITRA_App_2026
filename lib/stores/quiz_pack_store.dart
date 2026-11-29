@@ -29,13 +29,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
-
 import '../models/quiz_model.dart';
 import '../services/api_service.dart';
+import '../services/http_clients.dart';
 import '../services/territory_service.dart'; // TerritoryGate (home-state rule)
 
 class QuizPackStore {
@@ -161,9 +159,7 @@ class QuizPackStore {
         }
       }
       if (urls.isEmpty) return;
-      final dio = Dio(BaseOptions(
-          connectTimeout: const Duration(seconds: 15),
-          receiveTimeout: const Duration(seconds: 30)));
+      final dio = HttpClients.download; // shared, no MITRA token (A4)
       for (final u in urls) {
         final f = File('${dir.path}/${_imgName(u)}');
         if (f.existsSync() && f.lengthSync() > 0) continue;

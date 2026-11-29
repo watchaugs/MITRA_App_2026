@@ -28,14 +28,12 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../services/territory_service.dart';
 import '../../services/topic_cache.dart'; // narration kept with its topic
+import '../../services/http_clients.dart';
 
 class NarrationSource {
   NarrationSource._();
 
-  static final Dio _dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 30),
-  ));
+  static final Dio _dio = HttpClients.download; // shared (A4)
   static final Map<String, Future<String?>> _inflight = {};
   static Directory? _dir;
   static bool? _opus;

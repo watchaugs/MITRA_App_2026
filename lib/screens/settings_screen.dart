@@ -8,6 +8,8 @@ import '../widgets/mitra_scaffold.dart';
 import '../../constants/colors.dart';
 
 import '../providers/tr_ext.dart';
+import '../constants/pref_keys.dart'; // A5: shared key names
+
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -45,7 +47,8 @@ class SettingsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              context.tr(ref, 'settings_choose_your_preferred_visual_theme_t', 'Choose your preferred visual theme. This will apply to all screens instantly.'),
+              context.tr(ref, 'settings_choose_your_preferred_visual_theme_t',
+                  'Choose your preferred visual theme. This will apply to all screens instantly.'),
               style: TextStyle(fontFamily: 'Mukta', color: Colors.white70),
             ),
             const SizedBox(height: 16),
@@ -81,7 +84,8 @@ class SettingsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              context.tr(ref, 'settings_your_class_is_locked_for_90', 'Your class is locked for 90 days after selection.'),
+              context.tr(ref, 'settings_your_class_is_locked_for_90',
+                  'Your class is locked for 90 days after selection.'),
               style: TextStyle(fontFamily: 'Mukta', color: Colors.white70),
             ),
             const SizedBox(height: 12),
@@ -118,7 +122,7 @@ class _ClassChangeTileState extends ConsumerState<_ClassChangeTile> {
 
   Future<void> _checkLock() async {
     final prefs = await SharedPreferences.getInstance();
-    final lockedAtStr = prefs.getString('classLockedAt');
+    final lockedAtStr = prefs.getString(PrefKeys.classLockedAt);
 
     if (!mounted) return;
 
@@ -152,7 +156,8 @@ class _ClassChangeTileState extends ConsumerState<_ClassChangeTile> {
       setState(() {
         _locked = true;
         _loading = false;
-        _daysLeft = ref.trpNow('settings_remaining_days_remaining', '{remaining} days remaining', {'remaining': '$remaining'});
+        _daysLeft = ref.trpNow('settings_remaining_days_remaining',
+            '{remaining} days remaining', {'remaining': '$remaining'});
       });
     }
   }
@@ -220,8 +225,13 @@ class _ClassChangeTileState extends ConsumerState<_ClassChangeTile> {
                   ),
                   Text(
                     _locked
-                        ? context.trp(ref, 'settings_locked_daysleft', '🔒  Locked · {daysLeft}', {'daysLeft': _daysLeft.toString()})
-                        : context.tr(ref, 'settings_tap_to_select_a_new_class', 'Tap to select a new class'),
+                        ? context.trp(
+                            ref,
+                            'settings_locked_daysleft',
+                            '🔒  Locked · {daysLeft}',
+                            {'daysLeft': _daysLeft.toString()})
+                        : context.tr(ref, 'settings_tap_to_select_a_new_class',
+                            'Tap to select a new class'),
                     style: TextStyle(
                       fontFamily: 'Mukta',
                       fontSize: 12,

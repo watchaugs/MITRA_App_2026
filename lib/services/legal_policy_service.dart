@@ -15,6 +15,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../constants/pref_keys.dart'; // A5: shared key names
 
 class PublishedPolicy {
   final String doc;
@@ -39,16 +40,15 @@ class PublishedPolicy {
 class PolicyCheck {
   final bool renewConsent; // a newer Privacy Policy must be accepted
   final int termsNoticeVersion; // > 0 → show the one-time Terms notice
-  const PolicyCheck(
-      {this.renewConsent = false, this.termsNoticeVersion = 0});
+  const PolicyCheck({this.renewConsent = false, this.termsNoticeVersion = 0});
 }
 
 abstract class LegalPolicyService {
   // SharedPreferences keys (per phone; consentOwner ties them to one student —
   // a different student on the phone gives their own consent anyway).
-  static const acceptedPrivacyKey = 'consentPolicyVersion';
-  static const termsSeenKey = 'termsSeenVersion';
-  static const renewKey = 'consentRenewal';
+  static const acceptedPrivacyKey = PrefKeys.consentPolicyVersion;
+  static const termsSeenKey = PrefKeys.termsSeenVersion;
+  static const renewKey = PrefKeys.consentRenewal;
 
   static DocumentReference<Map<String, dynamic>> _ref(String doc) =>
       FirebaseFirestore.instance.collection('legal_published').doc(doc);
@@ -80,9 +80,8 @@ abstract class LegalPolicyService {
     final meta = await _get(_ref(doc));
     if (meta == null || !meta.exists) return null;
     final m = meta.data() ?? const {};
-    final langs = ((m['languages'] as List?) ?? const ['en'])
-        .map((e) => '$e')
-        .toList();
+    final langs =
+        ((m['languages'] as List?) ?? const ['en']).map((e) => '$e').toList();
     final use = langs.contains(lang) ? lang : 'en';
     final body = await _get(_ref(doc).collection('langs').doc(use));
     final text = (body?.data()?['text'] as String?) ?? '';
@@ -103,7 +102,7 @@ abstract class LegalPolicyService {
   /// who have already consented). A newer Privacy Policy clears the saved
   /// consent and marks it for renewal (the router then opens /consent).
   static Future<PolicyCheck> check(SharedPreferences prefs) async {
-    if (!(prefs.getBool('consentGiven') ?? false)) {
+    if (!(prefs.getBool(PrefKeys.consentGiven) ?? false)) {
       return const PolicyCheck(); // consent screen comes anyway
     }
     final results = await Future.wait(
@@ -114,14 +113,14 @@ abstract class LegalPolicyService {
   /// The rule itself, given the published versions (tested on its own).
   static Future<PolicyCheck> apply(
       SharedPreferences prefs, int privacy, int terms) async {
-    if (!(prefs.getBool('consentGiven') ?? false)) {
+    if (!(prefs.getBool(PrefKeys.consentGiven) ?? false)) {
       return const PolicyCheck();
     }
     final accepted = prefs.getInt(acceptedPrivacyKey) ?? 0;
     var renew = false;
     if (privacy > accepted) {
       await prefs.setBool(renewKey, true);
-      await prefs.remove('consentGiven');
+      await prefs.remove(PrefKeys.consentGiven);
       renew = true;
     }
     final seen = prefs.getInt(termsSeenKey) ?? 0;

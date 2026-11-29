@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 
 import '../packs/pack_store.dart';
+import '../constants/pref_keys.dart'; // A5: shared key names
 
 // --- The State Object (Unchanged) ---
 class TranslationState {
@@ -57,7 +58,7 @@ class TranslationNotifier extends Notifier<TranslationState> {
   /// sign-in, once their data is in place.
   Future<void> restoreSaved() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedLang = prefs.getString('app_lang') ?? 'en';
+    final savedLang = prefs.getString(PrefKeys.appLang) ?? 'en';
     if (savedLang == 'en') {
       showEnglish();
     } else if (savedLang != state.langCode) {
@@ -84,7 +85,7 @@ class TranslationNotifier extends Notifier<TranslationState> {
 
       // 2. Save the preference so the app remembers it next time
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('app_lang', langCode);
+      await prefs.setString(PrefKeys.appLang, langCode);
 
       // 3. Update the live app UI instantly
       state = state.copyWith(
@@ -98,7 +99,7 @@ class TranslationNotifier extends Notifier<TranslationState> {
       final fromPack = PackStore.instance.language(langCode);
       if (fromPack != null) {
         final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('app_lang', langCode);
+        await prefs.setString(PrefKeys.appLang, langCode);
         state = state.copyWith(
             langCode: langCode, strings: fromPack, isLoading: false);
         return true;

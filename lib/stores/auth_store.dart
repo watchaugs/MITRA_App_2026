@@ -37,6 +37,7 @@ import '../theme/theme_provider.dart'; // sharedPreferencesProvider
 import 'device_owner.dart';
 import 'module_progress_store.dart'; // moduleProgressTickProvider
 import '../constants/india_states.dart';
+import '../constants/pref_keys.dart'; // A5: shared key names
 
 /// State part of an FCM topic: the official name, as the Dashboard sends to
 /// ("GJ", "gujarat", "Orissa" → "gujarat" / "odisha").
@@ -193,18 +194,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
     // Consent is per student. The saved "consent given" belongs to whoever gave
     // it on this phone; a different student must give their own (DPDP).
     final prefs = ref.read(sharedPreferencesProvider);
-    final consentOwner = prefs.getString('consentOwner');
+    final consentOwner = prefs.getString(PrefKeys.consentOwner);
     if (consentOwner == null) {
-      if (prefs.getBool('consentGiven') ?? false) {
+      if (prefs.getBool(PrefKeys.consentGiven) ?? false) {
         await prefs.setString(
-            'consentOwner', user.id); // saved before this rule
+            PrefKeys.consentOwner, user.id); // saved before this rule
       }
     } else if (consentOwner != user.id) {
-      await prefs.remove('consentGiven');
+      await prefs.remove(PrefKeys.consentGiven);
       // The policy versions saved here were the previous student's.
-      await prefs.remove('consentRenewal');
-      await prefs.remove('consentPolicyVersion');
-      await prefs.remove('termsSeenVersion');
+      await prefs.remove(PrefKeys.consentRenewal);
+      await prefs.remove(PrefKeys.consentPolicyVersion);
+      await prefs.remove(PrefKeys.termsSeenVersion);
     }
     state = state.copyWith(user: user, isLoggedIn: true, isLoading: false);
     await _cacheUser(user); // persist so the next launch restores instantly
@@ -242,7 +243,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   // A consent given offline is on the phone but not on the server yet; send it.
   Future<void> _sendPendingConsent(String uid) async {
     final prefs = ref.read(sharedPreferencesProvider);
-    final raw = prefs.getString('consentPendingGrant');
+    final raw = prefs.getString(PrefKeys.consentPendingGrant);
     if (raw == null) return;
     try {
       final m = jsonDecode(raw) as Map;
@@ -250,7 +251,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final consents =
           ((m['consents'] as List?) ?? const []).map((e) => '$e').toList();
       await ConsentAPI.grant(uid, consents, verifiedParental: m['vp'] == true);
-      await prefs.remove('consentPendingGrant');
+      await prefs.remove(PrefKeys.consentPendingGrant);
     } catch (_) {/* still offline / server error → next check */}
   }
 
@@ -343,22 +344,26 @@ class AuthNotifier extends StateNotifier<AuthState> {
       ref.read(telemetryServiceProvider.notifier).state = null;
     }
     final prefs = ref.read(sharedPreferencesProvider);
-    final consented = prefs.getBool('consentGiven') ?? false;
-    if (!consented || (prefs.getBool('consentWithdrawn') ?? false)) return;
+    final consented = prefs.getBool(PrefKeys.consentGiven) ?? false;
+    if (!consented || (prefs.getBool(PrefKeys.consentWithdrawn) ?? false)) {
+      return;
+    }
     await _initializeTelemetry();
   }
 
   /// Consent given (consent screen) or given again (Profile → re-grant):
   /// analytics may run for this student.
   Future<void> onConsentGranted(String? uid) async {
-    await ref.read(sharedPreferencesProvider).remove('consentWithdrawn');
+    await ref.read(sharedPreferencesProvider).remove(PrefKeys.consentWithdrawn);
     await startTelemetryIfConsented(uid);
   }
 
   /// Consent withdrawn (Profile → data rights): stop analytics now, and keep
   /// them off on later sign-ins until consent is given again (DPDP).
   Future<void> onConsentWithdrawn() async {
-    await ref.read(sharedPreferencesProvider).setBool('consentWithdrawn', true);
+    await ref
+        .read(sharedPreferencesProvider)
+        .setBool(PrefKeys.consentWithdrawn, true);
     TelemetryService.current = null;
     ref.read(telemetryServiceProvider.notifier).state = null;
   }

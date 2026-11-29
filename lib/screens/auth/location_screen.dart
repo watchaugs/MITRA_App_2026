@@ -19,7 +19,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:http/http.dart' as http;
+import 'package:dio/dio.dart' show Options, ResponseType;
 import 'dart:convert';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,11 +31,13 @@ import '../../widgets/mitra_scaffold.dart';
 import '../../constants/india_states.dart';
 import '../../services/territory_service.dart';
 import '../../providers/tr_ext.dart';
+import '../../services/http_clients.dart';
+import '../../constants/pref_keys.dart'; // A5: shared key names
 // ── Constants ────────────────────────────────────────────────
 
 abstract class _LocKeys {
-  static const onboardingComplete = 'onboardingComplete';
-  static const consentGiven = 'consentGiven';
+  static const onboardingComplete = PrefKeys.onboardingComplete;
+  static const consentGiven = PrefKeys.consentGiven;
 }
 
 abstract class _LocRoutes {
@@ -217,19 +219,28 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
         '&addressdetails=1',
       );
 
-      final geoResponse = await http.get(
-        geoUrl,
-        headers: {
-          'User-Agent': 'MITRAStudentApp/1.0 (in.gov.mitra.student)',
-          'Accept-Language': 'en',
-        },
-      ).timeout(_kGeocodeTimeout);
+      // Shared download client (A4) instead of package:http. Plain text and
+      // every status returned, so the checks below work as before.
+      final geoResponse = await HttpClients.download
+          .getUri<String>(
+            geoUrl,
+            options: Options(
+              headers: {
+                'User-Agent': 'MITRAStudentApp/1.0 (in.gov.mitra.student)',
+                'Accept-Language': 'en',
+              },
+              responseType: ResponseType.plain,
+              validateStatus: (_) => true,
+            ),
+          )
+          .timeout(_kGeocodeTimeout);
 
       if (geoResponse.statusCode != 200) {
         throw const _LocException('GEOCODE_EMPTY');
       }
 
-      final geoData = jsonDecode(geoResponse.body) as Map<String, dynamic>;
+      final geoData =
+          jsonDecode(geoResponse.data ?? '') as Map<String, dynamic>;
       final address = geoData['address'] as Map<String, dynamic>?;
 
       if (address == null) {

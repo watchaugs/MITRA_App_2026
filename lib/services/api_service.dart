@@ -11,6 +11,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:go_router/go_router.dart';
 import '../router.dart';
 import 'territory_service.dart'; // TerritoryGate (home-state rule)
+import 'http_clients.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -44,6 +45,9 @@ class ApiService {
     } catch (_) {}
     return base;
   }
+
+  /// The Origin header the MITRA API expects (shared with HttpClients).
+  static String get origin => _origin;
 
   void init() {
     final baseUrl = dotenv.env['API_BASE_URL'] ?? '';
@@ -188,12 +192,7 @@ class ApiService {
       _renewing ??= _renew().whenComplete(() => _renewing = null);
 
   Future<({String? token, bool signedOut})> _renew() async {
-    final plain = Dio(BaseOptions(
-      baseUrl: _dio.options.baseUrl,
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 15),
-      headers: {'Content-Type': 'application/json', 'Origin': _origin},
-    ));
+    final plain = HttpClients.plainApi(); // no sign-in interceptor (A4)
     Future<String?> save(Response res) async {
       final at = res.data is Map ? res.data['access_token'] as String? : null;
       if (at == null || at.isEmpty) return null;

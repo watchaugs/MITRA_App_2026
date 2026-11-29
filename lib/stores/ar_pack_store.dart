@@ -1,17 +1,18 @@
 import 'dart:convert';
 import 'dart:io';
-
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
+import '../services/http_clients.dart';
 import 'package:path_provider/path_provider.dart';
-
 import '../services/territory_service.dart'; // TerritoryGate (home-state rule)
 
 class ArPackStore {
   ArPackStore._();
   static final ArPackStore instance = ArPackStore._();
 
-  final Dio _dio = Dio();
+  // Shared download client (A4): no MITRA token, and timeouts (this one had
+  // none, so a stalled download could hang).
+  final Dio _dio = HttpClients.download;
   final Map<String, String> _localModel = {};
   final Map<String, String> _localAudio = {};
   final Map<String, String> _localVideo = {}; // page videos (.mp4)

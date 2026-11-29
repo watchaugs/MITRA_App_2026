@@ -15,15 +15,15 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:dio/dio.dart';
 
 import '../../constants/colors.dart';
 import '../../stores/auth_store.dart';
 import '../../models/user.dart';
 import '../../widgets/mitra_scaffold.dart';
 import '../../theme/theme_provider.dart';
-import '../../services/api_service.dart';
+import '../../services/http_clients.dart';
 import '../../services/progress_sync_service.dart';
+import '../../constants/pref_keys.dart'; // A5: shared key names
 //import '../../theme/theme_provider.dart';
 
 enum _LoginStep { phone, otp }
@@ -286,13 +286,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       try {
         final firebaseIdToken = await firebaseUser.getIdToken();
 
-        final plainDio = Dio(BaseOptions(
-          baseUrl: ApiService.instance.dio.options.baseUrl,
-          headers: {
-            'Content-Type': 'application/json',
-            'Origin': 'https://watchaugs-mitra.web.app',
-          },
-        ));
+        // No sign-in interceptor yet (this call GETS the tokens). Shared
+        // client (A4): now with timeouts, and the same Origin as renewal.
+        final plainDio = HttpClients.plainApi();
         final backendRes = await plainDio.post(
           '/api/auth/firebase',
           data: {
@@ -319,21 +315,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (profile != null) {
         // profile == null only when offline → keep whatever flag is stored.
         final savedState = (profile['assigned_state']?.toString() ?? '').trim();
-        await prefs.setBool('onboardingComplete', savedState.isNotEmpty);
+        await prefs.setBool(PrefKeys.onboardingComplete, savedState.isNotEmpty);
       }
 
       if (!mounted) return;
 
       // 🚨 BUG FIX: Route to the proper Home Screen instead of the Splash Screen
       // Gate behind consent screen (DPDPA) on first login
-      final consentGiven = prefs.getBool('consentGiven') ?? false;
+      final consentGiven = prefs.getBool(PrefKeys.consentGiven) ?? false;
       final String homeRoute =
           _role == _Role.teacher ? '/teacher/home' : '/student/home';
 
       // New users: determine LOCATION first → that sets the regional language →
       // then the language picker → then consent (shown in the chosen language).
       // Returning users who already consented skip straight to the greeting.
-      final onboardingDone = prefs.getBool('onboardingComplete') ?? false;
+      final onboardingDone =
+          prefs.getBool(PrefKeys.onboardingComplete) ?? false;
       if (consentGiven && onboardingDone) {
         context.go('/greeting?next=$homeRoute');
       } else if (!onboardingDone) {
