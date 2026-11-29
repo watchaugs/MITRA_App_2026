@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import 'api_service.dart';
+import 'territory_service.dart'; // TerritoryGate (home-state rule)
 
 // ── Configuration ──────────────────────────────────────
 // Routine batched sync cadence. Per the data-collection design, usage/analytics
@@ -176,6 +177,10 @@ class QuizSyncNotifier extends StateNotifier<QuizSyncState> {
     final unsynced = await QuizOfflineDb.instance.unsyncedCount();
     state = state.copyWith(unsyncedCount: unsynced);
     if (unsynced == 0) return;
+    // Home-state rule (like progress and telemetry): outside the home state the
+    // attempts stay on the phone and upload on the first check back home. Checked
+    // before the month-end flag below, so that sync isn't used up while away.
+    if (!TerritoryGate.syncAllowed) return;
 
     final dueByCap = unsynced >= quizSyncMaxQueuedAttempts;
     final dueByTime = state.lastSyncAt == null ||
