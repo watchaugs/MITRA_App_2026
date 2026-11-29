@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import '../../../constants/colors.dart';
 import '../../../providers/app_prefs.dart';
@@ -129,13 +128,9 @@ class SettingsGroup extends ConsumerWidget {
               emoji: '🐞',
               label: context.tr(
                   ref, 'student_report_a_problem', 'Report a problem'),
-              onTap: () async {
-                final uri = Uri.parse(
-                    'mailto:support@mitra.gov.in?subject=MITRA%20App%20Issue');
-                if (await canLaunchUrl(uri)) {
-                  await launchUrl(uri, mode: LaunchMode.externalApplication);
-                }
-              }),
+              // The helpdesk contacts set on the dashboard (Legal &
+              // Compliance → Officers); there is no separate support mailbox.
+              onTap: () => context.push('/legal/grievance')),
           tile(
               emoji: 'ℹ️',
               label: context.tr(ref, 'student_about', 'About'),

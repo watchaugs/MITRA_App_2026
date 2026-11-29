@@ -4,8 +4,12 @@
 class LegalConfig {
   // ── External links (a govt reviewer will click these) ──
   // TODO: replace with the real hosted URLs before submission.
-  static const String privacyPolicyUrl = 'https://mitra.gov.in/privacy';
-  static const String termsUrl = 'https://mitra.gov.in/terms';
+  // TODO(play-store): these point to the DRAFT pages on the dashboard site;
+  // switch to the legally vetted, published policy URLs before submitting.
+  static const String privacyPolicyUrl =
+      'https://watchaugs-mitra.web.app/privacy-policy';
+  static const String termsUrl =
+      'https://watchaugs-mitra.web.app/terms-of-service';
 
   // ── In-app policy text ──
   static const String privacyPolicyText = '''
