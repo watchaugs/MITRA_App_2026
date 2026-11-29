@@ -37,7 +37,6 @@ import '../screens/auth/location_screen.dart';
 import '../screens/auth/language_screen.dart';
 import '../screens/auth/greeting_screen.dart';
 import 'screens/student/edit_profile_screen.dart';
-import 'screens/legal/policy_screen.dart';
 import 'config/legal_config.dart';
 import 'screens/legal/grievance_screen.dart';
 import 'models/user.dart';
@@ -46,6 +45,8 @@ import 'services/territory_service.dart'; // TerritoryGate (home-state rule)
 import 'stores/ar_pack_store.dart';
 import 'screens/student/territory_lock_screen.dart';
 import 'demo/demo_data.dart' show kPresentationMode;
+import 'services/legal_policy_service.dart';
+import 'screens/legal/published_policy_screen.dart';
 import 'package:mitra_student/services/telemetry_service.dart';
 
 /// Fires a screen_view telemetry event on every route push/replace, so the
@@ -213,7 +214,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           !_openWithoutConsent(path) &&
           !(ref.read(sharedPreferencesProvider).getBool('consentGiven') ??
               false)) {
-        return '/location';
+        // A newer published Privacy Policy: straight to the consent screen
+        // (location and language are already set for this student).
+        final renew = ref
+                .read(sharedPreferencesProvider)
+                .getBool(LegalPolicyService.renewKey) ??
+            false;
+        return renew ? '/consent' : '/location';
       }
 
       // ── Home-state rule (territory_service.dart) ──────────────────────────
@@ -407,18 +414,22 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       GoRoute(
         path: '/legal/privacy',
-        builder: (c, s) => const PolicyScreen(
+        // Published from the dashboard (Legal & Compliance → Policies);
+        // the built-in text until the first publish.
+        builder: (c, s) => const PublishedPolicyScreen(
+          doc: 'privacy',
           title: 'Privacy Policy',
-          body: LegalConfig.privacyPolicyText,
-          externalUrl: LegalConfig.privacyPolicyUrl,
+          fallbackBody: LegalConfig.privacyPolicyText,
+          fallbackUrl: LegalConfig.privacyPolicyUrl,
         ),
       ),
       GoRoute(
         path: '/legal/terms',
-        builder: (c, s) => const PolicyScreen(
+        builder: (c, s) => const PublishedPolicyScreen(
+          doc: 'terms',
           title: 'Terms of Use',
-          body: LegalConfig.termsText,
-          externalUrl: LegalConfig.termsUrl,
+          fallbackBody: LegalConfig.termsText,
+          fallbackUrl: LegalConfig.termsUrl,
         ),
       ),
 

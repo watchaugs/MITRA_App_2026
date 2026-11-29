@@ -201,6 +201,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
     } else if (consentOwner != user.id) {
       await prefs.remove('consentGiven');
+      // The policy versions saved here were the previous student's.
+      await prefs.remove('consentRenewal');
+      await prefs.remove('consentPolicyVersion');
+      await prefs.remove('termsSeenVersion');
     }
     state = state.copyWith(user: user, isLoggedIn: true, isLoading: false);
     await _cacheUser(user); // persist so the next launch restores instantly

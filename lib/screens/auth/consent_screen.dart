@@ -21,6 +21,7 @@ import '../../services/api_service.dart';
 import '../../theme/theme_provider.dart';
 import '../../providers/translation_provider.dart';
 import '../../providers/consent_i18n.dart';
+import '../../services/legal_policy_service.dart';
 import 'state_language_map.dart';
 
 import '../../providers/tr_ext.dart';
@@ -114,6 +115,8 @@ class _ConsentPersistence {
         prefs.setString(
             ConsentKeys.consentDate, DateTime.now().toIso8601String()),
       ]);
+      // The published Privacy Policy / Terms versions this consent covers.
+      await LegalPolicyService.markAccepted(prefs);
 
       // 2. Register with backend dashboard (best-effort; retried if it fails)
       if (uid != null) {
@@ -180,6 +183,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
   bool _termsAccepted = false;
   bool _isSubmitting = false;
   bool _checking = true;
+  bool _renewal = false; // a newer published Privacy Policy must be accepted
   String? _errorMessage;
 
   // Dependency
@@ -209,6 +213,18 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
   }
 
   Future<void> _checkBackendConsent() async {
+    // A newer Privacy Policy was published: this student must accept it now,
+    // whatever is on record for the old version.
+    final p = await SharedPreferences.getInstance();
+    if (p.getBool(LegalPolicyService.renewKey) ?? false) {
+      if (mounted) {
+        setState(() {
+          _renewal = true;
+          _checking = false;
+        });
+      }
+      return;
+    }
     try {
       final res = await ConsentAPI.status()
           .timeout(const Duration(seconds: 4)); // never hang
@@ -333,6 +349,23 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
         child: Column(
           children: [
             const _Header(),
+            if (_renewal)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: MitraColors.saffron.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                      color: MitraColors.saffron.withValues(alpha: 0.4)),
+                ),
+                child: Text(
+                  ref.trNow('consent_policy_updated',
+                      'Our Privacy Policy has been updated. Please read it and accept again to continue.'),
+                  style: const TextStyle(fontFamily: 'Mukta', fontSize: 13),
+                ),
+              ),
             // DPDPA Rule 3: the consent notice must be available in the user's
             // language. This selector switches the app language pack
             // (English / हिंदी / ગુજરાતી). The consent BODY text below is still

@@ -39,6 +39,8 @@ import 'package:isar_community/isar.dart';
 import 'package:path_provider/path_provider.dart';
 import 'models/achievement_models.dart';
 import 'services/achievement_engine.dart';
+import 'services/legal_policy_service.dart';
+import 'providers/tr_ext.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -258,6 +260,7 @@ class _MitraAppState extends ConsumerState<MitraApp>
     }
     if (state == AppLifecycleState.resumed) {
       _refreshPacks(); // at most every 30 min
+      _checkPolicies(); // at most every 30 min
     }
     super.didChangeAppLifecycleState(state);
   }
@@ -433,6 +436,62 @@ class _MitraAppState extends ConsumerState<MitraApp>
     );
   }
 
+  // Published policies (Legal & Compliance → Policies): a newer Privacy Policy
+  // sends the student to the consent screen; a newer Terms version shows a
+  // one-time notice. Students only; at most every 30 min unless [force].
+  DateTime? _policiesCheckedAt;
+  Future<void> _checkPolicies({bool force = false}) async {
+    final user = ref.read(authProvider).user;
+    if (user == null || !user.isStudent) return;
+    final now = DateTime.now();
+    if (!force &&
+        _policiesCheckedAt != null &&
+        now.difference(_policiesCheckedAt!) < const Duration(minutes: 30)) {
+      return;
+    }
+    _policiesCheckedAt = now;
+    final PolicyCheck r;
+    try {
+      r = await LegalPolicyService.check(ref.read(sharedPreferencesProvider));
+    } catch (_) {
+      return; // unreadable now → next resume
+    }
+    if (!mounted) return;
+    if (r.renewConsent) {
+      ref.read(routerProvider).refresh(); // redirect → /consent
+      return;
+    }
+    if (r.termsNoticeVersion > 0) {
+      final ctx = rootNavigatorKey.currentContext;
+      if (ctx == null) return;
+      await LegalPolicyService.markTermsSeen(
+          ref.read(sharedPreferencesProvider), r.termsNoticeVersion);
+      if (!ctx.mounted) return;
+      await showDialog<void>(
+        context: ctx,
+        builder: (d) => AlertDialog(
+          title: Text(
+              ref.trNow('legal_terms_updated_title', 'Terms of Use updated')),
+          content: Text(ref.trNow('legal_terms_updated_body',
+              'We have updated our Terms of Use. Please take a moment to read them.')),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(d).pop();
+                GoRouter.of(ctx).push('/legal/terms');
+              },
+              child: Text(ref.trNow('legal_read_now', 'Read')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(d).pop(),
+              child: Text(ref.trNow('ok', 'OK')),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   // Rich in-app card (full design control) when the app is open.
   void _showInAppCard(RemoteMessage msg) {
     final ctx = rootNavigatorKey.currentContext;
@@ -466,6 +525,10 @@ class _MitraAppState extends ConsumerState<MitraApp>
     final router = ref.watch(routerProvider);
     final activeTheme = ref.watch(themeProvider);
     ref.watch(quizSyncProvider);
+    // Signed in (or restored) → check for newer published policies.
+    ref.listen<String?>(authProvider.select((s) => s.user?.id), (prev, next) {
+      if (next != null && next != prev) _checkPolicies(force: true);
+    });
     // Home-state rule: notification topics follow the location check
     // (unsubscribed while locked out, back on return home).
     ref.listen(geoStateProvider, (prev, next) {
