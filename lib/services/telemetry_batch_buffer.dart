@@ -262,16 +262,25 @@ class TelemetryBatchBuffer {
         final collection = group.first.value.collection;
         final studentId = group.first.value.studentId;
         try {
-          await _db!
+          // Don't wait for the server: offline, that wait never ends (the
+          // flush stays locked) and after a restart the saved write is sent
+          // AND the same events are sent again. Firestore keeps this write on
+          // the phone and sends it when online, so the events can leave the
+          // buffer now.
+          final ref = _db!
               .collection('telemetry_sync')
               .doc(studentId)
               .collection(collection)
-              .add({
+              .doc();
+          unawaited(ref.set({
             'batched_events': group.map((e) => e.value.data).toList(),
             'event_count': group.length,
             'batch_flushed_at': DateTime.now().toIso8601String(),
             'processed': false,
-          });
+          }).catchError((Object e) {
+            dev.log('⚠️ Telemetry write rejected for $collection: $e',
+                name: 'TelemetryBatch');
+          }));
           flushedKeys.addAll(group.map((e) => e.key));
           if (_isCritical(collection)) {
             anyCriticalFlushed = true;
