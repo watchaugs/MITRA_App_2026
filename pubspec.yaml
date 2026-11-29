@@ -16,11 +16,9 @@ dependencies:
 
   # State Management (Zustand equivalent)
   flutter_riverpod: ^2.5.1
-  riverpod_annotation: ^2.3.5
 
   # HTTP Client (Axios equivalent)
   dio: ^5.4.3+1
-  pretty_dio_logger: ^1.3.1
 
   # Secure Storage (expo-secure-store equivalent)
   flutter_secure_storage: ^9.0.0
@@ -43,8 +41,7 @@ dependencies:
   # Camera (expo-camera equivalent)
   camera: ^0.10.5+9
 
-  # Linear Gradient (expo-linear-gradient equivalent)
-  gradient_borders: ^1.0.1
+
 
   # Internationalization (i18next equivalent)
   flutter_localizations:
@@ -59,12 +56,9 @@ dependencies:
 
   # UI Utilities
   flutter_svg: ^2.0.10+1
-  gap: ^3.0.1
-  shimmer: ^3.0.0
 
   # Animation
   lottie: ^3.5.1
-  animate_do: ^3.3.4
 
   # Safe Area (react-native-safe-area-context equivalent)
   # Built into Flutter via SafeArea widget
@@ -132,7 +126,6 @@ dev_dependencies:
   flutter_lints: ^4.0.0
   build_runner: ^2.4.13
   flutter_launcher_icons: ^0.14.4
-  flutter_tts: ^4.2.5
   isar_community_generator: ^3.4.1
 
 flutter:
