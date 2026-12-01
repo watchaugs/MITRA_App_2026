@@ -316,15 +316,30 @@ class ArAPI {
 }
 
 class GeofenceAPI {
+  // DPDP F1/F2: coordinates are rounded to 2 decimals (~1 km) and sent in a
+  // POST body — never in a URL (URLs end up in server request logs).
+  static double _r(double v) => (v * 100).roundToDouble() / 100;
+
   // Resolve which licensed state a GPS point falls in.
   static Future<Response> checkPoint(double lat, double lng) =>
-      api.get('/api/geofence/check-point',
-          queryParameters: {'lat': lat, 'lng': lng});
+      api.post('/api/geofence/check-point',
+          data: {'lat': _r(lat), 'lng': _r(lng)});
+
+  // State + district from MITRA's own server (replaces OpenStreetMap
+  // Nominatim). The server does not store the point.
+  static Future<Response> locate(double lat, double lng) =>
+      api.post('/api/geofence/locate', data: {'lat': _r(lat), 'lng': _r(lng)});
 
   // The home state's active geofence boundaries + offline grace days, for
   // the on-phone location check (territory_service.dart). No location sent.
   static Future<Response> territory(String state) =>
       api.get('/api/geofence/territory', queryParameters: {'state': state});
+}
+
+/// LGD-based State / district lists from MITRA's own server.
+class LocationsAPI {
+  static Future<Response> districts(String state) =>
+      api.get('/api/locations/districts', queryParameters: {'state': state});
 }
 
 /// Quiz data access. This is now an INJECTABLE INSTANCE class (it takes its Dio
@@ -392,7 +407,8 @@ class QuizAPI {
 class ConsentAPI {
   /// Current consent policy version the app presents. Bump this string
   /// whenever the consent wording changes so re-consent is triggered.
-  static const String consentVersion = '1.0';
+  static const String consentVersion =
+      '1.1'; // F3/F4 wording change → re-consent
 
   /// Check consent status for a student. Passing student_id makes the
   /// backend return THIS student's real record (not a generic default).

@@ -105,16 +105,25 @@ class StudentContext {
   /// Demographic fields are the DPDPA-sensitive ones. Returns an empty map
   /// (fields omitted, not null-valued — see note in [TelemetryService])
   /// when consent isn't affirmative.
+  /// F7: disability, minority, socio-economic and first-generation fields are
+  /// sent only in a build made with
+  /// --dart-define=MITRA_SENSITIVE_ANALYTICS=true, which needs the State's
+  /// written instruction and an updated DPIA (Doc A04).
+  static const bool sensitiveAnalyticsEnabled =
+      bool.fromEnvironment('MITRA_SENSITIVE_ANALYTICS', defaultValue: false);
+
   Map<String, dynamic> get demographicsIfConsented {
     if (!hasValidConsent) return const {};
     return {
       'gender': gender,
       'age_group': ageGroup.wireValue,
-      'socioeconomic_status': socioeconomicStatus.wireValue,
-      'disability_status': disabilityStatus.wireValue,
-      'minority_status': minorityStatus.wireValue,
-      'first_generation_learner': isFirstGenerationLearner,
       'mobile_ownership': mobileOwnership.wireValue,
+      if (sensitiveAnalyticsEnabled) ...{
+        'socioeconomic_status': socioeconomicStatus.wireValue,
+        'disability_status': disabilityStatus.wireValue,
+        'minority_status': minorityStatus.wireValue,
+        'first_generation_learner': isFirstGenerationLearner,
+      },
     };
   }
 

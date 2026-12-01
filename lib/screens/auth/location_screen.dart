@@ -19,19 +19,15 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:dio/dio.dart' show Options, ResponseType;
-import 'dart:convert';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import '../../constants/colors.dart';
 import '../../stores/auth_store.dart';
 import '../../widgets/mitra_scaffold.dart';
-
 import '../../constants/india_states.dart';
 import '../../services/territory_service.dart';
 import '../../providers/tr_ext.dart';
-import '../../services/http_clients.dart';
+import '../../services/api_service.dart';
 import '../../constants/pref_keys.dart'; // A5: shared key names
 // ── Constants ────────────────────────────────────────────────
 
@@ -210,65 +206,38 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
       // fake-GPS position is refused (SEC-013).
       if (position.isMocked) throw const _LocException('MOCK_LOCATION');
 
-      // 4. Reverse geocode via Nominatim — works on all Android devices
-      final geoUrl = Uri.parse(
-        'https://nominatim.openstreetmap.org/reverse'
-        '?lat=${position.latitude}'
-        '&lon=${position.longitude}'
-        '&format=json'
-        '&addressdetails=1',
-      );
-
-      // Shared download client (A4) instead of package:http. Plain text and
-      // every status returned, so the checks below work as before.
-      final geoResponse = await HttpClients.download
-          .getUri<String>(
-            geoUrl,
-            options: Options(
-              headers: {
-                'User-Agent': 'MITRAStudentApp/1.0 (in.gov.mitra.student)',
-                'Accept-Language': 'en',
-              },
-              responseType: ResponseType.plain,
-              validateStatus: (_) => true,
-            ),
-          )
-          .timeout(_kGeocodeTimeout);
-
-      if (geoResponse.statusCode != 200) {
-        throw const _LocException('GEOCODE_EMPTY');
-      }
-
-      final geoData =
-          jsonDecode(geoResponse.data ?? '') as Map<String, dynamic>;
-      final address = geoData['address'] as Map<String, dynamic>?;
-
-      if (address == null) {
-        throw const _LocException('GEOCODE_EMPTY');
-      }
-
-      // Nominatim fields for India:
-      // district → county / state_district / city_district / city
-      // state   → state
-      final district = _sanitiseGeoField(
-        address['county'] as String? ??
-            address['state_district'] as String? ??
-            address['city_district'] as String? ??
-            address['city'] as String? ??
-            address['town'] as String?,
-      );
+      // 4. Resolve State + district on MITRA's own server (India region).
+      // DPDP F1/F2: no third-party geocoder; the point is rounded to ~1 km,
+      // sent in a POST body and not stored by the server.
+      final locRes = await GeofenceAPI.locate(
+        position.latitude,
+        position.longitude,
+      ).timeout(_kGeocodeTimeout);
+      final loc = locRes.data is Map ? locRes.data as Map : const {};
       final state =
-          _canonicalIndianState(_sanitiseGeoField(address['state'] as String?));
+          _canonicalIndianState(_sanitiseGeoField(loc['state'] as String?));
+      if (state == null) {
+        throw const _LocException('GEOCODE_EMPTY');
+      }
 
-      if (district == null || state == null) {
+      // District: from the server if it has district boundaries, otherwise
+      // the student picks it from the official (LGD) list.
+      var district = _sanitiseGeoField(loc['district'] as String?);
+      if (district == null) {
+        if (opId != _detectOpId || !mounted) return;
+        district = _sanitiseGeoField(await _pickDistrict(state));
+      }
+      if (district == null) {
         throw const _LocException('GEOCODE_INCOMPLETE');
       }
+      // Non-null copy: Dart won't promote a reassigned `var` inside a closure.
+      final pickedDistrict = district;
 
       // 5. Stale check — user may have navigated away
       if (opId != _detectOpId || !mounted) return;
 
       setState(() {
-        _district = district;
+        _district = pickedDistrict;
         _state = state;
         _lastDetectedAt = DateTime.now();
       });
@@ -287,6 +256,54 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
         setState(() => _detecting = false);
       }
     }
+  }
+
+  /// District picker, used when the server has no district boundary for the
+  /// point. The list is the official LGD list served by MITRA's own API.
+  Future<String?> _pickDistrict(String state) async {
+    var names = <String>[];
+    try {
+      final res = await LocationsAPI.districts(state);
+      final list = res.data is List ? res.data as List : const [];
+      names = list
+          .map((d) => d is Map ? '${d['name'] ?? ''}' : '$d')
+          .where((n) => n.trim().isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort();
+    } catch (_) {/* empty list → GEOCODE_INCOMPLETE */}
+    if (names.isEmpty || !mounted) return null;
+    return showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(ctx).size.height * 0.7,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  ref.trNow(
+                      'auth_select_your_district', 'Select your district'),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: names.length,
+                  itemBuilder: (_, i) => ListTile(
+                    title: Text(names[i]),
+                    onTap: () => Navigator.of(ctx).pop(names[i]),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   // ── Save & navigate ─────────────────────────────────────

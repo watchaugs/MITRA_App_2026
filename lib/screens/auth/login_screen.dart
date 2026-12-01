@@ -130,6 +130,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _isGoogleInitialized = false;
 
   Future<void> _signInWithGoogle() async {
+    if (_role != _Role.teacher) return; // F12: never for students
     setState(() => _loading = true);
 
     try {
@@ -623,53 +624,56 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           onTap: _sendOTP,
         ),
 
-        const SizedBox(height: 24), // Spacing before the divider
+        // F12: Google Sign-In only for teachers / staff. Students sign in
+        // with the OTP on their parent's phone (Google accounts of children
+        // under 13 need Family Link supervision).
+        if (_role == _Role.teacher) ...[
+          const SizedBox(height: 24), // Spacing before the divider
 
-        // --- VISUAL "OR" DIVIDER ---
-        const Row(
-          children: [
-            Expanded(child: Divider(color: MitraColors.border)),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                'OR',
-                style: TextStyle(
-                  color: MitraColors.textMuted,
-                  fontFamily: 'Mukta',
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
+          // --- VISUAL "OR" DIVIDER ---
+          const Row(
+            children: [
+              Expanded(child: Divider(color: MitraColors.border)),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  'OR',
+                  style: TextStyle(
+                    color: MitraColors.textMuted,
+                    fontFamily: 'Mukta',
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
+              Expanded(child: Divider(color: MitraColors.border)),
+            ],
+          ),
+
+          const SizedBox(height: 24), // Spacing after the divider
+
+          // --- GOOGLE SIGN-IN BUTTON ---
+          OutlinedButton.icon(
+            onPressed: _loading ? null : _signInWithGoogle,
+            // No third-party image request from the login screen.
+            icon: const Icon(Icons.account_circle_outlined, size: 24),
+            label: Text(
+              context.tr(
+                  ref, 'auth_continue_with_google', 'Continue with Google'),
+              style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: MitraColors.textPrimary),
             ),
-            Expanded(child: Divider(color: MitraColors.border)),
-          ],
-        ),
-
-        const SizedBox(height: 24), // Spacing after the divider
-
-        // --- GOOGLE SIGN-IN BUTTON ---
-        OutlinedButton.icon(
-          onPressed: _loading ? null : _signInWithGoogle,
-          icon: Image.network(
-            'https://img.icons8.com/color/48/000000/google-logo.png',
-            height: 24,
-          ),
-          label: Text(
-            context.tr(
-                ref, 'auth_continue_with_google', 'Continue with Google'),
-            style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: MitraColors.textPrimary),
-          ),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(double.infinity, 50),
-            side: const BorderSide(color: MitraColors.border, width: 1.5),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(MitraRadius.sm),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(double.infinity, 50),
+              side: const BorderSide(color: MitraColors.border, width: 1.5),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(MitraRadius.sm),
+              ),
             ),
           ),
-        ),
+        ], // end teacher-only Google Sign-In (F12)
       ];
 
   List<Widget> _buildOTPStep(Color activeHighlight) => [

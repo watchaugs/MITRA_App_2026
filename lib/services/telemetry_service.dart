@@ -6,6 +6,7 @@ import 'student_context.dart';
 import 'telemetry_dead_letter_queue.dart';
 import 'telemetry_batch_buffer.dart';
 import 'telemetry_enums.dart';
+import 'api_service.dart' show ConsentAPI;
 
 /// Result of [TelemetryService.initialise], so callers can react to
 /// partial failures instead of the original silently proceeding with a
@@ -15,6 +16,8 @@ enum TelemetryInitResult {
   notLoggedIn,
   profileLoadFailed,
   devicePropeFailed,
+  // F6: parent not yet verified by the school — analytics stay off.
+  awaitingParentalVerification,
 }
 
 class TelemetryInitOutcome {
@@ -82,6 +85,21 @@ class TelemetryService {
 
     if (uid == null) {
       return const TelemetryInitOutcome(TelemetryInitResult.notLoggedIn);
+    }
+
+    // F6 (DPDP Rule 10): limited mode until the parent is verified by the
+    // school — lessons work, but no analytics are collected. Skipped when a
+    // test injects its own Firestore.
+    if (db == null) {
+      var verified = false;
+      try {
+        final res = await ConsentAPI.status(studentId: uid);
+        verified = res.data is Map && res.data['verified_parental'] == true;
+      } catch (_) {/* offline or error → stay in limited mode */}
+      if (!verified) {
+        return const TelemetryInitOutcome(
+            TelemetryInitResult.awaitingParentalVerification);
+      }
     }
 
     final probe = await (deviceProbe ?? DeviceProbe()).probe();
@@ -486,11 +504,11 @@ class TelemetryService {
       'event_type': 'crash',
       'error_type': errorType,
       'crash_message':
-          message.length > 500 ? message.substring(0, 500) : message,
+          _scrubPii(message.length > 500 ? message.substring(0, 500) : message),
       if (stackSummary != null)
-        'crash_stack': stackSummary.length > 2000
+        'crash_stack': _scrubPii(stackSummary.length > 2000
             ? stackSummary.substring(0, 2000)
-            : stackSummary,
+            : stackSummary),
       'is_fatal': fatal,
     });
   }
@@ -543,6 +561,14 @@ class TelemetryService {
   Future<int> deadLetterQueueLength() => _deadLetterQueue.length();
 
   // ─── INTERNAL ────────────────────────────────────────────────────────────
+
+  /// F8: remove things that identify a person from crash text before upload
+  /// — e-mails, phone numbers, long IDs / tokens and device file paths.
+  static String _scrubPii(String s) => s
+      .replaceAll(RegExp(r'[\w.+-]+@[\w-]+\.[\w.]+'), '<email>')
+      .replaceAll(RegExp(r'(\+?91[\s-]?)?[6-9]\d{9}'), '<phone>')
+      .replaceAll(RegExp(r'\b(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}\b'), '<id>')
+      .replaceAll(RegExp(r'/(data|storage|sdcard)/[^\s:)]+'), '<path>');
 
   Future<void> _write(String collection, Map<String, dynamic> data) async {
     // Buffered locally and flushed in batches (telemetry_batch_buffer.dart)

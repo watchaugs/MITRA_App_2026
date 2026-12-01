@@ -10,6 +10,7 @@ import '../../../providers/app_prefs.dart';
 import '../../../services/telemetry_service.dart';
 
 import '../../../providers/tr_ext.dart';
+
 /// Geofenced sponsor ads from the dashboard, scoped to the student's state.
 /// Empty on error or when there are none (interstitial then just won't show).
 final sponsorAdsProvider =
@@ -109,7 +110,8 @@ class _SponsorInterstitial extends ConsumerStatefulWidget {
   const _SponsorInterstitial({required this.ad, this.dataSaver = false});
 
   @override
-  ConsumerState<_SponsorInterstitial> createState() => _SponsorInterstitialState();
+  ConsumerState<_SponsorInterstitial> createState() =>
+      _SponsorInterstitialState();
 }
 
 class _SponsorInterstitialState extends ConsumerState<_SponsorInterstitial> {
@@ -140,8 +142,10 @@ class _SponsorInterstitialState extends ConsumerState<_SponsorInterstitial> {
           '')
       .toString();
 
-  String get _title =>
-      (widget.ad['title'] ?? widget.ad['name'] ?? ref.trNow('student_announcement', 'Announcement')).toString();
+  String get _title => (widget.ad['title'] ??
+          widget.ad['name'] ??
+          ref.trNow('student_announcement', 'Announcement'))
+      .toString();
 
   bool get _canClose => _secondsLeft <= 0;
 
@@ -179,12 +183,12 @@ class _SponsorInterstitialState extends ConsumerState<_SponsorInterstitial> {
     // Fire-and-forget impression telemetry.
     final id = (widget.ad['id'] ?? widget.ad['ad_id'] ?? '').toString();
     if (id.isNotEmpty) {
+      // DPDP s.9(3) (F5): no gender / district per impression — State only,
+      // so reach is counted in totals and never tied to a child's profile.
       final ctx = TelemetryService.current?.context;
       unawaited(AdsAPI.impression({
         'ad_id': id,
-        if (ctx?.gender != null) 'gender': ctx!.gender,
         if (ctx?.state != null) 'state': ctx!.state,
-        if (ctx?.district != null) 'district': ctx!.district,
       }).then((_) {}, onError: (_) {}));
     }
   }
