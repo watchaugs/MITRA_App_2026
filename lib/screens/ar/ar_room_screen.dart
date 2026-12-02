@@ -322,9 +322,9 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
           Positioned.fill(
             child: ARView(
               onARViewCreated: _onARViewCreated,
-              // Detect floors AND walls/tables → a trackable surface is found
-              // sooner, so placement feels faster.
-              planeDetectionConfig: PlaneDetectionConfig.horizontalAndVertical,
+              // Floors and tables only: models stand on the ground, and ARCore
+              // doesn't spend effort on walls (a wall tap can't place a model).
+              planeDetectionConfig: PlaneDetectionConfig.horizontal,
             ),
           ),
           // Drag-absorber: swallows one/two-finger DRAG & PINCH so fingers can

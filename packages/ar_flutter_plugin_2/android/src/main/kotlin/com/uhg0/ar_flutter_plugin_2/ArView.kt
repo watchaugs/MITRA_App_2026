@@ -297,6 +297,12 @@ class ArView(
             instantPlacementMode = Config.InstantPlacementMode.DISABLED,
             focusMode = Config.FocusMode.AUTO,
             updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE,
+            // SPEED: ARCore's own default camera config (640×480 image for tracking).
+            // SceneView 4 otherwise picks the HIGHEST camera resolution, and ARCore then
+            // finds features and planes on a far larger image every frame: slow, patchy
+            // floor detection, worst on budget phones. The picture on screen stays sharp —
+            // it comes from the separate full-resolution GPU camera texture.
+            sessionCameraConfig = null,
             sessionConfiguration = { _, config ->
                 config.lightEstimationMode = Config.LightEstimationMode.ENVIRONMENTAL_HDR
             },
@@ -440,8 +446,8 @@ class ArView(
                 3 -> Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
                 else -> Config.PlaneFindingMode.DISABLED
             }
-            depthRequested = true
-            session?.let { applyDepthMode(it) }
+            // SPEED: ARCore Depth stays OFF. Nothing here uses it (depth occlusion is off),
+            // and computing a depth map every frame slowed tracking and plane finding.
             showPlanes = argShowPlanes
 
             showFeaturePoints = argShowFeaturePoints
