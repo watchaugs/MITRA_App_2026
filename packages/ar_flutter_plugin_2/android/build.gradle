@@ -2,18 +2,19 @@ group 'com.uhg0.ar_flutter_plugin_2'
 version '1.0-SNAPSHOT'
 
 buildscript {
-    ext.kotlin_version = '2.2.20'
+    // Must equal the app's Kotlin version (android/settings.gradle.kts and android/build.gradle).
+    // 2.3.x is the lowest Kotlin that reads SceneView 4.30 (built with Kotlin 2.4).
+    ext.kotlin_version = '2.3.21'
     repositories {
         google()
         mavenCentral()
     }
     dependencies {
-        // Match the APP's AGP (8.7.3) + Kotlin (2.2.20). The original 8.3.2 here
-        // referenced the removed Gradle `HasConvention` API and crashed under the
-        // app's Gradle 9.8.1; removing it entirely made AGP unavailable ("plugin
-        // not found"). Matching the app's versions is the correct middle ground.
+        // Same AGP as the app's root buildscript.
         classpath 'com.android.tools.build:gradle:8.7.3'
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+        // SceneView 4 is Jetpack Compose: the AR view is a ComposeView.
+        classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlin_version"
     }
 }
 
@@ -26,18 +27,21 @@ rootProject.allprojects {
 
 apply plugin: 'com.android.library'
 apply plugin: 'kotlin-android'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
 android {
     compileSdk 36
     namespace 'com.uhg0.ar_flutter_plugin_2'
 
+    // SceneView 4.30 ships Java 21 bytecode; inline functions from it can only be
+    // compiled into Java 21 code. Needs JDK 21 (Android Studio's bundled JDK).
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
     }
 
-    kotlinOptions {
-        jvmTarget = '1.8'
+    buildFeatures {
+        compose true
     }
 
     sourceSets {
@@ -46,10 +50,28 @@ android {
 
     defaultConfig {
         minSdkVersion 28
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
     }
 }
 
 dependencies {
-    implementation 'io.github.sceneview:arsceneview:2.2.1'
+    // 4.30.0: Filament 1.72.1 libraries aligned for 16 KB memory pages (Google Play
+    // requirement), compileSdk 36. Newer 4.x releases need AGP 9 and compileSdk 37.
+    implementation 'io.github.sceneview:arsceneview:4.30.0'
+
+    implementation platform('androidx.compose:compose-bom:2026.06.01')
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.foundation:foundation'
+    // Same versions SceneView 4.30 itself builds with (its gradle/libs.versions.toml).
+    // activity-compose brings the lifecycle / saved-state classes PlatformViewOwners uses.
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.core:core-ktx:1.18.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.10.0'
     implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
 }

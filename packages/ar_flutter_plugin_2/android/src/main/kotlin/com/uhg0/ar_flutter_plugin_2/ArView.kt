@@ -1,99 +1,161 @@
 package com.uhg0.ar_flutter_plugin_2
 
+// ═════════════════════════════════════════════════════════════════════════════
+// AR view for ar_flutter_plugin_2 on SceneView 4 (Filament built for 16 KB pages).
+//
+// SceneView 4 is Compose-only, so the scene is an ARSceneView inside a ComposeView,
+// hosted by this Flutter platform view. Nodes are still created and removed from the
+// method-channel handlers exactly as with SceneView 2.x: top-level nodes live in
+// [topNodes] and are attached through SceneScope.NodeLifecycle, which gives them the
+// per-frame AR updates (anchor poses, hit tests) that SceneView 2 gave its children.
+//
+// The method-channel contract with the Dart side (arsession_/arobjects_/aranchors_ +
+// view id; method names; argument and result shapes) is unchanged.
+// ═════════════════════════════════════════════════════════════════════════════
+
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
-import android.os.Handler
-import android.os.Looper
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.MotionEvent
-import android.view.PixelCopy
-import android.view.ScaleGestureDetector
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.lifecycle.Lifecycle
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import com.google.android.filament.Engine
+import com.google.android.filament.Material
 import com.google.ar.core.Anchor.CloudAnchorState
+import com.google.ar.core.AugmentedImage
+import com.google.ar.core.AugmentedImageDatabase
 import com.google.ar.core.Config
 import com.google.ar.core.Frame
 import com.google.ar.core.Plane
 import com.google.ar.core.Pose
+import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
+import com.google.ar.core.exceptions.ImageInsufficientQualityException
+import com.google.ar.core.exceptions.SessionPausedException
 import com.uhg0.ar_flutter_plugin_2.Serialization.deserializeMatrix4
 import com.uhg0.ar_flutter_plugin_2.Serialization.serializeHitResult
+import io.flutter.FlutterInjector
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformView
+import io.github.sceneview.SurfaceType
+import io.github.sceneview.ar.ARSceneScope
 import io.github.sceneview.ar.ARSceneView
 import io.github.sceneview.ar.arcore.canHostCloudAnchor
 import io.github.sceneview.ar.arcore.fps
+import io.github.sceneview.ar.node.ARCameraNode
 import io.github.sceneview.ar.node.AnchorNode
 import io.github.sceneview.ar.node.CloudAnchorNode
 import io.github.sceneview.ar.node.HitResultNode
+import io.github.sceneview.ar.rememberARCameraNode
 import io.github.sceneview.gesture.MoveGestureDetector
 import io.github.sceneview.gesture.RotateGestureDetector
-import io.github.sceneview.math.Position
-import io.github.sceneview.math.Transform
-import io.github.sceneview.model.ModelInstance
-import io.github.sceneview.node.ModelNode
-import io.github.sceneview.node.Node
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import io.github.sceneview.math.Position as ScenePosition
-import io.github.sceneview.math.Rotation as SceneRotation
-import io.github.sceneview.math.Scale as SceneScale
-import io.github.sceneview.texture.ImageTexture
+import io.github.sceneview.loaders.MaterialLoader
+import io.github.sceneview.loaders.ModelLoader
 import io.github.sceneview.material.setTexture
-import io.github.sceneview.ar.scene.PlaneRenderer
-import io.flutter.FlutterInjector
-import io.github.sceneview.node.CylinderNode
-import io.github.sceneview.math.Direction
+import io.github.sceneview.math.Position
 import io.github.sceneview.math.Rotation
 import io.github.sceneview.math.Scale
+import io.github.sceneview.math.Transform
 import io.github.sceneview.math.colorOf
-import io.github.sceneview.loaders.MaterialLoader
-import com.google.ar.core.exceptions.SessionPausedException
-import android.graphics.BitmapFactory
-import com.google.ar.core.AugmentedImage
-import com.google.ar.core.AugmentedImageDatabase
-import com.google.ar.core.exceptions.ImageInsufficientQualityException
+import io.github.sceneview.model.ModelInstance
+import io.github.sceneview.node.CylinderNode
+import io.github.sceneview.node.ModelNode
+import io.github.sceneview.node.Node
+import io.github.sceneview.rememberEngine
+import io.github.sceneview.rememberMaterialLoader
+import io.github.sceneview.rememberModelLoader
+import io.github.sceneview.rememberOnGestureListener
+import io.github.sceneview.texture.ImageTexture
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.ByteArrayOutputStream
+import java.io.File
 
 class ArView(
     context: Context,
     private val activity: Activity,
-    private val lifecycle: Lifecycle,
     messenger: BinaryMessenger,
     id: Int,
+    private val cameraPermission: CameraPermission,
 ) : PlatformView {
+
     private val TAG: String = ArView::class.java.name
     private val viewContext: Context = context
-    private var sceneView: ARSceneView
-    private val mainScope = CoroutineScope(Dispatchers.Main)
-    private var worldOriginNode: Node? = null
+    private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    private val rootLayout: ViewGroup = FrameLayout(context)
+    private val rootLayout: FrameLayout = FrameLayout(context)
+    private val composeView = ComposeView(context)
+    private val owners = PlatformViewOwners(activity)
 
-    private val sessionChannel: MethodChannel = MethodChannel(messenger, "arsession_$id")
-    private val objectChannel: MethodChannel = MethodChannel(messenger, "arobjects_$id")
-    private val anchorChannel: MethodChannel = MethodChannel(messenger, "aranchors_$id")
+    private val sessionChannel = MethodChannel(messenger, "arsession_$id")
+    private val objectChannel = MethodChannel(messenger, "arobjects_$id")
+    private val anchorChannel = MethodChannel(messenger, "aranchors_$id")
+
+    // ── Scene state (read by the composition) ────────────────────────────────
+    private val topNodes = mutableStateListOf<Node>()
+    private var cameraGranted by mutableStateOf(false)
+    private var planeFindingMode by mutableStateOf(Config.PlaneFindingMode.DISABLED)
+    private var depthMode by mutableStateOf(Config.DepthMode.DISABLED)
+    private var cloudAnchorMode by mutableStateOf(Config.CloudAnchorMode.DISABLED)
+    private var showPlanes by mutableStateOf(true)
+
+    // ── Filament / ARCore objects, set once the composition and session exist ──
+    private var engine: Engine? = null
+    private var modelLoader: ModelLoader? = null
+    private var materialLoader: MaterialLoader? = null
+    private var cameraNode: ARCameraNode? = null
+    private var session: Session? = null
+    private var lastFrame: Frame? = null
+    private val permissionDecided = CompletableDeferred<Boolean>()
+    private val engineReady = CompletableDeferred<Unit>()
+    private val sessionReady = CompletableDeferred<Session>()
+    private var disposed = false
+
+    // ── Same bookkeeping as the SceneView 2 version ──────────────────────────
     private val nodesMap = mutableMapOf<String, ModelNode>()
-    private var planeCount = 0
-    private var selectedNode: Node? = null
-    private val detectedPlanes = mutableSetOf<Plane>()
     private val anchorNodesMap = mutableMapOf<String, AnchorNode>()
+    private val detectedPlanes = mutableSetOf<Plane>()
+    private var worldOriginNode: Node? = null
     private var showAnimatedGuide = true
     private var showFeaturePoints = false
+    private var handleTaps = true
+    private var handlePans = false
+    private var handleRotation = false
+    private var depthRequested = false
+    private var pendingPlaneTexturePath: String? = null
+
+    // Feature points: one parent node; the points are its children (no per-frame AR update needed).
+    private var pointCloudRoot: Node? = null
     private val pointCloudNodes = mutableListOf<PointCloudNode>()
+    private var pointCloudModelInstances = mutableListOf<ModelInstance>()
     private var lastPointCloudTimestamp: Long? = null
     private var lastPointCloudFrame: Frame? = null
-    private var pointCloudModelInstances = mutableListOf<ModelInstance>()
-    private var handlePans = false  
-    private var handleRotation = false
-    private var isSessionPaused = false
 
     // ── MITRA: textbook-page image anchoring (ARCore Augmented Images) ──────
     // setImageTarget registers ONE page image; when ARCore fully tracks it we
@@ -111,281 +173,254 @@ class ArView(
         var confidence: Float,
     ) : ModelNode(modelInstance)
 
-    private val onSessionMethodCall =
-        MethodChannel.MethodCallHandler { call, result ->
-            when (call.method) {
-                "init" -> handleInit(call, result)
-                "showPlanes" -> handleShowPlanes(call, result)
-                "dispose" -> dispose()
-                "getAnchorPose" -> handleGetAnchorPose(call, result)
-                "getCameraPose" -> handleGetCameraPose(result)
-                "snapshot" -> handleSnapshot(result)
-                "disableCamera" -> handleDisableCamera(result)
-                "enableCamera" -> handleEnableCamera(result)
-                "setImageTarget" -> handleSetImageTarget(call, result)
-                else -> result.notImplemented()
+    private val onPermission: (Boolean) -> Unit = { granted ->
+        if (!disposed) {
+            permissionDecided.complete(granted)
+            if (granted) {
+                cameraGranted = true
+            } else {
+                notifyError("Camera permission denied — allow the camera to use AR")
             }
         }
-    private fun handleDisableCamera(result: MethodChannel.Result) {
-        try {
-            isSessionPaused = true
-            sceneView.session?.pause()
-            result.success(null)
-        } catch (e: Exception) {
-            result.error("DISABLE_CAMERA_ERROR", e.message, null)
-        }
     }
-    private fun handleEnableCamera(result: MethodChannel.Result) {
-        try {
-            isSessionPaused = false
-            sceneView.session?.resume()
-            result.success(null)
-        } catch (e: Exception) {
-            result.error("ENABLE_CAMERA_ERROR", e.message, null)
-        }
-    }
-    private val onObjectMethodCall =
-        MethodChannel.MethodCallHandler { call, result ->
-            when (call.method) {
-                "addNode" -> {
-                    val nodeData = call.arguments as? Map<String, Any>
-                    nodeData?.let {
-                        handleAddNode(it, result)
-                    } ?: result.error("INVALID_ARGUMENTS", "Node data is required", null)
-                }
-                "addNodeToPlaneAnchor" -> handleAddNodeToPlaneAnchor(call, result)
-                "addNodeToScreenPosition" -> handleAddNodeToScreenPosition(call, result)
-                "removeNode" -> {
-                    handleRemoveNode(call, result)
-                }
-                "transformationChanged" -> {
-                    handleTransformNode(call, result)
-                }
-                else -> result.notImplemented()
-            }
-        }
 
-    private val onAnchorMethodCall =
-        MethodChannel.MethodCallHandler { call, result ->
-            when (call.method) {
-                "addAnchor" -> handleAddAnchor(call, result)
-                "removeAnchor" -> {
-                    val anchorName = call.argument<String>("name")
-                    handleRemoveAnchor(anchorName, result)
-                }
-                "initGoogleCloudAnchorMode" -> handleInitGoogleCloudAnchorMode(result)
-                "uploadAnchor" -> handleUploadAnchor(call, result)
-                "downloadAnchor" -> handleDownloadAnchor(call, result)
-                else -> result.notImplemented()
-            }
+    // ── Method channels ──────────────────────────────────────────────────────
+    private val onSessionMethodCall = MethodChannel.MethodCallHandler { call, result ->
+        when (call.method) {
+            "init" -> handleInit(call, result)
+            "showPlanes" -> handleShowPlanes(call, result)
+            "dispose" -> { dispose(); result.success(null) }
+            "getAnchorPose" -> handleGetAnchorPose(call, result)
+            "getCameraPose" -> handleGetCameraPose(result)
+            "snapshot" -> handleSnapshot(result)
+            "disableCamera" -> handleDisableCamera(result)
+            "enableCamera" -> handleEnableCamera(result)
+            "setImageTarget" -> handleSetImageTarget(call, result)
+            else -> result.notImplemented()
         }
+    }
+
+    private val onObjectMethodCall = MethodChannel.MethodCallHandler { call, result ->
+        when (call.method) {
+            "addNode" -> {
+                @Suppress("UNCHECKED_CAST")
+                val nodeData = call.arguments as? Map<String, Any>
+                if (nodeData != null) handleAddNode(nodeData, result)
+                else result.error("INVALID_ARGUMENTS", "Node data is required", null)
+            }
+            "addNodeToPlaneAnchor" -> handleAddNodeToPlaneAnchor(call, result)
+            "addNodeToScreenPosition" -> handleAddNodeToScreenPosition(call, result)
+            "removeNode" -> handleRemoveNode(call, result)
+            "transformationChanged" -> handleTransformNode(call, result)
+            else -> result.notImplemented()
+        }
+    }
+
+    private val onAnchorMethodCall = MethodChannel.MethodCallHandler { call, result ->
+        when (call.method) {
+            "addAnchor" -> handleAddAnchor(call, result)
+            "removeAnchor" -> handleRemoveAnchor(call.argument<String>("name"), result)
+            "initGoogleCloudAnchorMode" -> handleInitGoogleCloudAnchorMode(result)
+            "uploadAnchor" -> handleUploadAnchor(call, result)
+            "downloadAnchor" -> handleDownloadAnchor(call, result)
+            "hostCloudAnchor" -> handleHostCloudAnchor(call, result)
+            "resolveCloudAnchor" -> handleResolveCloudAnchor(call, result)
+            else -> result.notImplemented()
+        }
+    }
 
     init {
-        sceneView = ARSceneView(
-            context = viewContext,
-            sharedLifecycle = lifecycle,
-            sessionConfiguration = { session, config ->
-                config.apply {
-                    depthMode = Config.DepthMode.DISABLED
-                    instantPlacementMode = Config.InstantPlacementMode.DISABLED
-                    lightEstimationMode = Config.LightEstimationMode.ENVIRONMENTAL_HDR
-                    focusMode = Config.FocusMode.AUTO
-                    planeFindingMode = Config.PlaneFindingMode.DISABLED
-                }
-            }
+        owners.install(composeView)
+        // Keep the scene alive while Flutter detaches/re-attaches the platform view; it is
+        // torn down only in dispose() (owners → DESTROYED).
+        composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(owners))
+        composeView.setContent { ArScene() }
+        rootLayout.addView(
+            composeView,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
-        
-        rootLayout.addView(sceneView)
 
         sessionChannel.setMethodCallHandler(onSessionMethodCall)
         objectChannel.setMethodCallHandler(onObjectMethodCall)
         anchorChannel.setMethodCallHandler(onAnchorMethodCall)
+
+        if (cameraPermission.isGranted(activity)) {
+            cameraGranted = true
+            permissionDecided.complete(true)
+        } else {
+            cameraPermission.request(activity, onPermission)
+        }
     }
 
-    
+    // ═════════════════════════════════════════════════════════════════════════
+    // Composition
+    // ═════════════════════════════════════════════════════════════════════════
 
-    private suspend fun buildModelNode(nodeData: Map<String, Any>): ModelNode? {
-        var fileLocation = nodeData["uri"] as? String ?: return null
-        when (nodeData["type"] as Int) {
-                0 -> { // GLTF2 Model from Flutter asset folder
-                    // Get path to given Flutter asset
-                    val loader = FlutterInjector.instance().flutterLoader()
-                    fileLocation = loader.getLookupKeyForAsset(fileLocation)
-                }
-                1 -> { // GLB Model from the web
-                    fileLocation = fileLocation
-                }
-                2 -> { // fileSystemAppFolderGLB
-                    fileLocation = fileLocation
-                }
-                 3 -> { //fileSystemAppFolderGLTF2
-                    val documentsPath = viewContext.getApplicationInfo().dataDir
-                    val fileLocation = documentsPath + "/app_flutter/" + nodeData["uri"] as String
-                 }
-                else -> {
-                    return null
-                }
-        }
-        
-        if (fileLocation == null) {
-            return null
-        }
-        val transformation = nodeData["transformation"] as? ArrayList<Double>
-        if (transformation == null) {
-            return null
-        }
+    @Composable
+    private fun ArScene() {
+        if (!cameraGranted) return // the AR session starts once the camera is allowed
 
-        return try {
-            sceneView.modelLoader.loadModelInstance(fileLocation)?.let { modelInstance ->
-                object : ModelNode(
-                    modelInstance = modelInstance,
-                    scaleToUnits = transformation.first().toFloat(),
-                ) {
-                    override fun onMove(detector: MoveGestureDetector, e: MotionEvent): Boolean {
-                            if (handlePans) {
-                            val defaultResult = super.onMove(detector, e)
-                            objectChannel.invokeMethod("onPanChange", name)
-                            return defaultResult
-                            }
-                    return false
-                    }
-                    
-                    override fun onMoveBegin(detector: MoveGestureDetector, e: MotionEvent): Boolean {
-                        if (handlePans) {
-                            val defaultResult = super.onMoveBegin(detector, e)
-                            objectChannel.invokeMethod("onPanStart", name)
-                            defaultResult
-                        } 
-                        return false
-                    }
-                    
-                    override fun onMoveEnd(detector: MoveGestureDetector, e: MotionEvent) {
-                        if (handlePans) {
-                            super.onMoveEnd(detector, e)
-                            val transformMap = mapOf(
-                                "name" to name,
-                                "transform" to transform.toFloatArray().toList()
-                            )
-                            objectChannel.invokeMethod("onPanEnd", transformMap)
-                        }
-                    }
+        val engine = rememberEngine()
+        val modelLoader = rememberModelLoader(engine)
+        val materialLoader = rememberMaterialLoader(engine)
+        val cameraNode = rememberARCameraNode(engine)
 
-                    override fun onRotateBegin(detector: RotateGestureDetector, e: MotionEvent): Boolean {
-                        if (handleRotation) {
-                            val defaultResult = super.onRotateBegin(detector, e)
-                            objectChannel.invokeMethod("onRotationStart", name)
-                            return defaultResult
-                        }
-                        return false
-                    }
-
-                    override fun onRotate(detector: RotateGestureDetector, e: MotionEvent): Boolean {
-                        if (handleRotation) {
-                            val defaultResult = super.onRotate(detector, e)
-                            objectChannel.invokeMethod("onRotationChange", name)
-                            return defaultResult
-                        }
-                        return false
-                    }
-
-                    override fun onRotateEnd(detector: RotateGestureDetector, e: MotionEvent) {
-                        if (handleRotation) {
-                            super.onRotateEnd(detector, e)
-                            val transformMap = mapOf(
-                                "name" to name,
-                                "transform" to transform.toFloatArray().toList()
-                            )
-                            objectChannel.invokeMethod("onRotationEnd", transformMap)
-                        }
-                    }
-                }.apply {
-                    isPositionEditable = handlePans
-                    isRotationEditable = handleRotation
-                    name = nodeData["name"] as? String
-                }
-            } ?: run {
-                null
+        DisposableEffect(engine, modelLoader, materialLoader, cameraNode) {
+            this@ArView.engine = engine
+            this@ArView.modelLoader = modelLoader
+            this@ArView.materialLoader = materialLoader
+            this@ArView.cameraNode = cameraNode
+            if (!engineReady.isCompleted) engineReady.complete(Unit)
+            onDispose {
+                // The composition (and with it the engine) is going away: forget everything
+                // that belongs to it so no handler touches a destroyed Filament object.
+                this@ArView.session = null
+                this@ArView.lastFrame = null
+                this@ArView.engine = null
+                this@ArView.modelLoader = null
+                this@ArView.materialLoader = null
+                this@ArView.cameraNode = null
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
+        }
+
+        ARSceneView(
+            modifier = Modifier.fillMaxSize(),
+            // TextureView-backed surface: draws correctly inside a Flutter platform view.
+            surfaceType = SurfaceType.TextureSurface,
+            engine = engine,
+            modelLoader = modelLoader,
+            materialLoader = materialLoader,
+            cameraNode = cameraNode,
+            planeFindingMode = planeFindingMode,
+            depthMode = depthMode,
+            cloudAnchorMode = cloudAnchorMode,
+            instantPlacementMode = Config.InstantPlacementMode.DISABLED,
+            focusMode = Config.FocusMode.AUTO,
+            updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE,
+            sessionConfiguration = { _, config ->
+                config.lightEstimationMode = Config.LightEstimationMode.ENVIRONMENTAL_HDR
+            },
+            planeRenderer = showPlanes,
+            // Camera permission is asked by this plugin (see CameraPermission); ARCore install
+            // is checked by the app's AR entry screen before this view opens.
+            permissionHandler = null,
+            lifecycle = owners.lifecycle,
+            onSessionCreated = { s -> onSessionCreated(s) },
+            onSessionResumed = { s -> session = s },
+            onSessionFailed = { e -> onSessionFailed(e) },
+            onSessionUpdated = { s, frame -> onFrame(s, frame) },
+            onTrackingFailureChanged = { reason ->
+                mainScope.launch { sessionChannel.invokeMethod("onTrackingFailure", reason?.name) }
+            },
+            onGestureListener = rememberOnGestureListener(
+                onSingleTapConfirmed = { e, node -> onSingleTap(e, node) },
+            ),
+        ) {
+            AttachTopNodes(topNodes)
         }
     }
 
-    private fun handleAddNodeToPlaneAnchor(
-        call: MethodCall,
-        result: MethodChannel.Result,
-    ) {
+    /** Attaches the nodes created by the handlers as top-level scene nodes. */
+    @SuppressLint("RestrictedApi")
+    @Composable
+    private fun ARSceneScope.AttachTopNodes(nodes: List<Node>) {
+        nodes.forEach { node ->
+            key(node) { NodeLifecycle(node, null) }
+        }
+    }
+
+    private fun addTopNode(node: Node) {
+        if (!topNodes.contains(node)) topNodes.add(node)
+    }
+
+    /** Removes a top-level node; NodeLifecycle then detaches it and calls destroy(). */
+    private fun removeTopNode(node: Node): Boolean = topNodes.remove(node)
+
+    private fun onSessionCreated(s: Session) {
+        session = s
+        if (depthRequested) applyDepthMode(s)
+        if (!sessionReady.isCompleted) sessionReady.complete(s)
+        pendingPlaneTexturePath?.let { path ->
+            pendingPlaneTexturePath = null
+            applyCustomPlaneTexture(path)
+        }
+    }
+
+    private fun onSessionFailed(e: Exception) {
+        Log.e(TAG, "AR session failed", e)
+        notifyError("AR session failed: ${e.message ?: e.javaClass.simpleName}")
+        if (!sessionReady.isCompleted) sessionReady.completeExceptionally(e)
+    }
+
+    private fun applyDepthMode(s: Session) {
+        depthMode = if (s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) {
+            Config.DepthMode.AUTOMATIC
+        } else {
+            Config.DepthMode.DISABLED
+        }
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // Per-frame work (SceneView calls session.update(); we only read the frame)
+    // ═════════════════════════════════════════════════════════════════════════
+
+    private fun onFrame(s: Session, frame: Frame) {
+        session = s
+        lastFrame = frame
         try {
-            val nodeData = call.arguments as? Map<String, Any>
-            val dict_node = nodeData?.get("node") as? Map<String, Any>
-            val dict_anchor = nodeData?.get("anchor") as? Map<String, Any>
-            if (dict_node == null || dict_anchor == null) {
-                result.success(false)
-                return
+            val updatedPlanes = frame.getUpdatedTrackables(Plane::class.java)
+
+            if (showAnimatedGuide && updatedPlanes.any { it.trackingState == TrackingState.TRACKING }) {
+                rootLayout.findViewWithTag<View>("hand_motion_layout")?.let { rootLayout.removeView(it) }
+                showAnimatedGuide = false
             }
 
-            val anchorName = dict_anchor["name"] as? String
-            val anchorNode = anchorNodesMap[anchorName]
-            if (anchorNode != null) {
-                mainScope.launch {
-                    try {
-                        buildModelNode(dict_node)?.let { node ->
-                            anchorNode.addChildNode(node)
-                            sceneView.addChildNode(anchorNode)
-                            node.name?.let { nodeName ->
-                                nodesMap[nodeName] = node
-                            }
-                            result.success(true)
-                        } ?: result.success(false)
-                    } catch (e: Exception) {
-                        result.success(false)
-                    }
+            if (showFeaturePoints) updateFeaturePoints(frame)
+
+            updatedPlanes.forEach { plane ->
+                if (plane.trackingState == TrackingState.TRACKING && detectedPlanes.add(plane)) {
+                    val count = detectedPlanes.size
+                    mainScope.launch { sessionChannel.invokeMethod("onPlaneDetected", count) }
                 }
-            } else {
-                result.success(false)
             }
+
+            // getAllTrackables (not getUpdatedTrackables): one image is cheap to poll, and
+            // "updated" can miss a change between frames.
+            if (imageTargetActive) {
+                s.getAllTrackables(AugmentedImage::class.java).forEach { onAugmentedImageUpdate(it) }
+            }
+        } catch (e: SessionPausedException) {
+            Log.d(TAG, "Session paused, skipping frame update")
         } catch (e: Exception) {
-            result.success(false)
+            Log.e(TAG, "Error during frame update", e)
         }
     }
 
-    private fun handleAddNodeToScreenPosition(
-        call: MethodCall,
-        result: MethodChannel.Result,
-    ) {
-        try {
-            val nodeData = call.arguments as? Map<String, Any>
-            val screenPosition = call.argument<Map<String, Double>>("screenPosition")
+    // ═════════════════════════════════════════════════════════════════════════
+    // Waiting for the engine / session (calls can arrive before the camera is ready)
+    // ═════════════════════════════════════════════════════════════════════════
 
-            if (nodeData == null || screenPosition == null) {
-                result.error("INVALID_ARGUMENT", "Node data or screen position is null", null)
-                return
-            }
-
-            mainScope.launch {
-                val node = buildModelNode(nodeData) ?: return@launch
-                val hitResultNode =
-                    HitResultNode(
-                        engine = sceneView.engine,
-                        xPx = screenPosition["x"]?.toFloat() ?: 0f,
-                        yPx = screenPosition["y"]?.toFloat() ?: 0f,
-                    ).apply {
-                        addChildNode(node)
-                    }
-
-                sceneView.addChildNode(hitResultNode)
-                result.success(null)
-            }
-        } catch (e: Exception) {
-            result.error("ADD_NODE_TO_SCREEN_ERROR", e.message, null)
-        }
+    // First wait (without a time limit) for the student to answer the camera prompt — the
+    // wait ends if the view is closed, since mainScope is cancelled — then give the engine /
+    // session READY_TIMEOUT_MS to start.
+    private suspend fun awaitEngine(): Boolean {
+        if (engine != null) return true
+        if (!permissionDecided.await()) return false
+        return withTimeoutOrNull(READY_TIMEOUT_MS) { engineReady.await(); true } == true
     }
 
-    private fun handleInit(
-        call: MethodCall,
-        result: MethodChannel.Result,
-    ) {
+    private suspend fun awaitSession(): Session? {
+        session?.let { return it }
+        if (!permissionDecided.await()) return null
+        val created = runCatching { withTimeoutOrNull(READY_TIMEOUT_MS) { sessionReady.await() } }.getOrNull()
+        return session ?: created
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // Session channel
+    // ═════════════════════════════════════════════════════════════════════════
+
+    private fun handleInit(call: MethodCall, result: MethodChannel.Result) {
         try {
             val argShowAnimatedGuide = call.argument<Boolean>("showAnimatedGuide") ?: true
             val argShowFeaturePoints = call.argument<Boolean>("showFeaturePoints") ?: false
@@ -393,211 +428,41 @@ class ArView(
             val argShowPlanes = call.argument<Boolean>("showPlanes") ?: true
             val customPlaneTexturePath = call.argument<String>("customPlaneTexturePath")
             val showWorldOrigin = call.argument<Boolean>("showWorldOrigin") ?: false
-            val handleTaps = call.argument<Boolean>("handleTaps") ?: true
+            handleTaps = call.argument<Boolean>("handleTaps") ?: true
             handlePans = call.argument<Boolean>("handlePans") ?: false
             handleRotation = call.argument<Boolean>("handleRotation") ?: false
 
-            sceneView.session?.let { session ->
-                session.configure(session.config.apply {
-                    depthMode = when (session.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) {
-                        true -> Config.DepthMode.AUTOMATIC
-                        else -> Config.DepthMode.DISABLED
-                    }
-                    planeFindingMode = when (argPlaneDetectionConfig) {
-                        1 -> Config.PlaneFindingMode.HORIZONTAL
-                        2 -> Config.PlaneFindingMode.VERTICAL
-                        3 -> Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
-                        else -> Config.PlaneFindingMode.DISABLED
-                    }
-                })
+            // Session settings are composition parameters: SceneView applies them to the
+            // live session (or at creation if the session doesn't exist yet).
+            planeFindingMode = when (argPlaneDetectionConfig) {
+                1 -> Config.PlaneFindingMode.HORIZONTAL
+                2 -> Config.PlaneFindingMode.VERTICAL
+                3 -> Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
+                else -> Config.PlaneFindingMode.DISABLED
             }
+            depthRequested = true
+            session?.let { applyDepthMode(it) }
+            showPlanes = argShowPlanes
+
+            showFeaturePoints = argShowFeaturePoints
+            if (!argShowFeaturePoints) clearFeaturePoints()
 
             handleShowWorldOrigin(showWorldOrigin)
-            
-            sceneView.apply {
-                environment = environmentLoader.createHDREnvironment(
-                    assetFileLocation = "environments/evening_meadow_2k.hdr"
-                )!!
 
-                planeRenderer.isEnabled = argShowPlanes
-                planeRenderer.isVisible = argShowPlanes
-                planeRenderer.planeRendererMode = PlaneRenderer.PlaneRendererMode.RENDER_ALL
-
-                onTrackingFailureChanged = { reason ->
-                    mainScope.launch {
-                        sessionChannel.invokeMethod("onTrackingFailure", reason?.name)
-                    }
-                }
-
-                if (argShowFeaturePoints == true) {
-                    showFeaturePoints = true
-                } else {
-                    showFeaturePoints = false
-                    pointCloudNodes.toList().forEach { removePointCloudNode(it) }
-                }
-
-                onFrame = { frameTime ->
-                    try {
-                        if (!isSessionPaused) {
-                            session?.update()?.let { frame ->
-                                if (showAnimatedGuide) {
-                                    frame.getUpdatedTrackables(Plane::class.java).forEach { plane ->
-                                        if (plane.trackingState == TrackingState.TRACKING) {
-                                            rootLayout.findViewWithTag<View>("hand_motion_layout")?.let { handMotionLayout ->
-                                                rootLayout.removeView(handMotionLayout)
-                                                showAnimatedGuide = false
-                                            }
-                                        }
-                                    }
-                                }
-
-                                if (showFeaturePoints) {
-                                    val currentFps = frame.fps(lastPointCloudFrame)
-                                    if (currentFps < 10) {
-                                        frame.acquirePointCloud()?.let { pointCloud ->
-                                            if (pointCloud.timestamp != lastPointCloudTimestamp) {
-                                                lastPointCloudFrame = frame
-                                                lastPointCloudTimestamp = pointCloud.timestamp
-
-                                                val pointsSize = pointCloud.ids?.limit() ?: 0
-
-                                                if (pointCloudNodes.isNotEmpty()) {
-                                                }
-                                                pointCloudNodes.toList().forEach { removePointCloudNode(it) }
-
-                                                val pointsBuffer = pointCloud.points
-                                                for (index in 0 until pointsSize) {
-                                                    val pointIndex = index * 4
-                                                    val position =
-                                                        Position(
-                                                            pointsBuffer[pointIndex],
-                                                            pointsBuffer[pointIndex + 1],
-                                                            pointsBuffer[pointIndex + 2],
-                                                        )
-                                                    val confidence = pointsBuffer[pointIndex + 3]
-                                                    addPointCloudNode(index, position, confidence)
-                                                }
-
-                                                pointCloud.release()
-                                            }
-                                        }
-                                    }
-                                }
-
-                                frame.getUpdatedTrackables(Plane::class.java).forEach { plane ->
-                                    if (plane.trackingState == TrackingState.TRACKING &&
-                                        !detectedPlanes.contains(plane)
-                                    ) {
-                                        detectedPlanes.add(plane)
-                                        mainScope.launch {
-                                            sessionChannel.invokeMethod("onPlaneDetected", detectedPlanes.size)
-                                        }
-                                    }
-                                }
-
-                                // getAllTrackables, not getUpdatedTrackables: SceneView also
-                                // calls session.update() each frame, so "updated since the
-                                // last update()" can miss changes. One image is cheap to poll.
-                                if (imageTargetActive) {
-                                    session?.getAllTrackables(AugmentedImage::class.java)?.forEach { image ->
-                                        onAugmentedImageUpdate(image)
-                                    }
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {
-                        when (e) {
-                            is SessionPausedException -> {
-                                // Ignorer silencieusement cette exception quand la session est en pause
-                                Log.d(TAG, "Session paused, skipping frame update")
-                            }
-                            else -> {
-                                Log.e(TAG, "Error during frame update", e)
-                                e.printStackTrace()
-                            }
-                        }
-                    }
-                }
-
-                setOnGestureListener(
-                    onSingleTapConfirmed = { motionEvent: MotionEvent, node: Node? ->
-                        if (node != null) {
-                            var anchorName: String? = null
-                            var currentNode: Node? = node
-                            while (currentNode != null) {
-                                anchorNodesMap.forEach { (name, anchorNode) ->
-                                    if (currentNode == anchorNode) {
-                                        anchorName = name
-                                        return@forEach
-                                    }
-                                }
-                                if (anchorName != null) break
-                                currentNode = currentNode.parent
-                            }
-                            if(handleTaps) {
-                                objectChannel.invokeMethod("onNodeTap", listOf(anchorName))
-                            }
-                            true
-                        } else {
-                            session?.update()?.let { frame ->
-                                val hitResults = frame.hitTest(motionEvent)
-
-                                Log.d("ArView", "Hit Results count: ${hitResults.size}")
-
-                                val planeHits =
-                                    hitResults
-                                        .filter { hit ->
-                                            val trackable = hit.trackable
-                                            trackable is Plane && trackable.trackingState == TrackingState.TRACKING
-                                        }.map { hit ->
-                                            mapOf(
-                                                "type" to 1,
-                                                "distance" to hit.distance.toDouble(),
-                                                "position" to
-                                                    mapOf(
-                                                        "x" to hit.hitPose.tx().toDouble(),
-                                                        "y" to hit.hitPose.ty().toDouble(),
-                                                        "z" to hit.hitPose.tz().toDouble(),
-                                                    ),
-                                            )
-                                        }
-                                notifyPlaneOrPointTap(planeHits)
-                            }
-                            true
-                        }
-                    },
-                )
-
-                if (argShowAnimatedGuide == true && showAnimatedGuide == true) {
-                    val handMotionLayout =
-                        LayoutInflater
-                            .from(context)
-                            .inflate(R.layout.sceneform_hand_layout, rootLayout, false)
-                            .apply {
-                                tag = "hand_motion_layout"
-                            }
+            if (argShowAnimatedGuide && showAnimatedGuide) {
+                if (rootLayout.findViewWithTag<View>("hand_motion_layout") == null) {
+                    val handMotionLayout = LayoutInflater.from(viewContext)
+                        .inflate(R.layout.sceneform_hand_layout, rootLayout, false)
+                        .apply { tag = "hand_motion_layout" }
                     rootLayout.addView(handMotionLayout)
                 }
+            } else if (!argShowAnimatedGuide) {
+                rootLayout.findViewWithTag<View>("hand_motion_layout")?.let { rootLayout.removeView(it) }
+            }
 
-                if (customPlaneTexturePath != null) {
-                    try {
-                        val loader = FlutterInjector.instance().flutterLoader()
-                        val assetKey = loader.getLookupKeyForAsset(customPlaneTexturePath)
-                        val customPlaneTexture =
-                            ImageTexture
-                                .Builder()
-                                .bitmap(materialLoader.assets, assetKey)
-                                .build(engine)
-                        planeRenderer.planeMaterial.defaultInstance.apply {
-                            setTexture(PlaneRenderer.MATERIAL_TEXTURE, customPlaneTexture)
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "❌ Erreur lors de l'application de la texture personnalisée: ${e.message}")
-                        Log.e(TAG, "Stack trace:", e)
-                    }
-                } else {
-                    Log.i(TAG, "ℹ️ Utilisation de la texture par défaut")
-                }
+            if (customPlaneTexturePath != null) {
+                if (session != null) applyCustomPlaneTexture(customPlaneTexturePath)
+                else pendingPlaneTexturePath = customPlaneTexturePath
             }
             result.success(null)
         } catch (e: Exception) {
@@ -605,405 +470,112 @@ class ArView(
         }
     }
 
-    private fun handleAddNode(
-        nodeData: Map<String, Any>,
-        result: MethodChannel.Result,
-    ) {
+    /**
+     * Custom plane texture. SceneView 4 keeps its plane renderer private; it builds the plane
+     * material through our MaterialLoader, whose material list we read to find it ("AR Core
+     * Plane Material") and give it the new texture. Planes found afterwards use it. Looked up
+     * by type, not field name, so it also works after R8 renames fields.
+     */
+    private fun applyCustomPlaneTexture(path: String) {
+        val loader = materialLoader ?: return
+        val engine = engine ?: return
         try {
-            mainScope.launch {
-                val node = buildModelNode(nodeData)
-                if (node != null) {
-                    sceneView.addChildNode(node)
-                    node.name?.let { nodeName ->
-                        nodesMap[nodeName] = node
-                    }
-                    result.success(true)
-                } else {
-                    result.success(false)
-                }
-            }
-        } catch (e: Exception) {
-            result.success(false)
-        }
-    }
-
-    private fun handleRemoveNode(
-        call: MethodCall,
-        result: MethodChannel.Result,
-    ) {
-        try {
-            val nodeData = call.arguments as? Map<String, Any>
-            val nodeName = nodeData?.get("name") as? String
-            
-            if (nodeName == null) {
-                result.error("INVALID_ARGUMENT", "Node name is required", null)
-                return
-            }
-            
-            Log.d(TAG, "Attempting to remove node with name: $nodeName")
-            Log.d(TAG, "Current nodes in map: ${nodesMap.keys}")
-            
-            nodesMap[nodeName]?.let { node ->
-                // Détacher d'abord le nœud de son parent s'il en a un
-                node.parent?.removeChildNode(node)
-                // Puis le retirer de la scène principale
-                sceneView.removeChildNode(node)
-                // Nettoyer les ressources du nœud
-                node.destroy()
-                // Enfin le retirer de notre Map
-                nodesMap.remove(nodeName)
-                
-                Log.d(TAG, "Node removed successfully and destroyed")
-                result.success(nodeName)
-            } ?: run {
-                Log.e(TAG, "Node not found in nodesMap")
-                result.error("NODE_NOT_FOUND", "Node with name $nodeName not found", null)
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error removing node", e)
-            result.error("REMOVE_NODE_ERROR", e.message, null)
-        }
-    }
-
-    private fun handleTransformNode(
-    call: MethodCall,
-    result: MethodChannel.Result,
-) {
-    try {
-        if (handlePans || handleRotation) {
-            val name = call.argument<String>("name")
-            val newTransformation: ArrayList<Double>? = call.argument<ArrayList<Double>>("transformation")
-
-            if (name == null) {
-                result.error("INVALID_ARGUMENT", "Node name is required", null)
-                return
-            }
-            nodesMap[name]?.let { node ->
-                newTransformation?.let { transform ->
-                    if (transform.size != 16) {
-                        result.error("INVALID_TRANSFORMATION", "Transformation must be a 4x4 matrix (16 values)", null)
-                        return
-                    }
-
-                    val sx = kotlin.math.sqrt((transform[0] * transform[0] + transform[1] * transform[1] + transform[2] * transform[2]).toFloat())
-                    val sy = kotlin.math.sqrt((transform[4] * transform[4] + transform[5] * transform[5] + transform[6] * transform[6]).toFloat())
-                    val sz = kotlin.math.sqrt((transform[8] * transform[8] + transform[9] * transform[9] + transform[10] * transform[10]).toFloat())
-
-                    // Extract Y-first Euler angles and convert radians -> degrees for Sceneview
-                    val rotX = Math.toDegrees(kotlin.math.atan2(
-                        -transform[9],
-                        kotlin.math.sqrt(transform[8] * transform[8] + transform[10] * transform[10])
-                    )).toFloat()
-                    val rotY = Math.toDegrees(kotlin.math.atan2(transform[8], transform[10])).toFloat()
-                    val rotZ = Math.toDegrees(kotlin.math.atan2(transform[1], transform[5])).toFloat()
-
-                    node.apply {
-                        transform(
-                            position = ScenePosition(
-                                x = transform[12].toFloat(),
-                                y = transform[13].toFloat(),
-                                z = transform[14].toFloat()
-                            ),
-                            rotation = SceneRotation(
-                                x = rotX,
-                                y = rotY,
-                                z = rotZ
-                            ),
-                            scale = SceneScale(
-                                x = sx,
-                                y = sy,
-                                z = sz
-                            )
-                        )
-                    }
-                    result.success(null)
-                } ?: result.error("INVALID_TRANSFORMATION", "Transformation is required", null)
-            } ?: result.error("NODE_NOT_FOUND", "Node with name $name not found", null)
-        }
-    } catch (e: Exception) {
-        result.error("TRANSFORM_NODE_ERROR", e.message, null)
-    }
-}
-
-    private fun handleHostCloudAnchor(
-        call: MethodCall,
-        result: MethodChannel.Result,
-    ) {
-        try {
-            val anchorId = call.argument<String>("anchorId")
-            if (anchorId == null) {
-                result.error("INVALID_ARGUMENT", "Anchor ID is required", null)
-                return
-            }
-
-            val session = sceneView.session
-            if (session == null) {
-                result.error("SESSION_ERROR", "AR Session is not available", null)
-                return
-            }
-
-            if (!session.canHostCloudAnchor(sceneView.cameraNode)) {
-                result.error("HOSTING_ERROR", "Insufficient visual data to host", null)
-                return
-            }
-
-            val anchor = session.allAnchors.find { it.cloudAnchorId == anchorId }
-            if (anchor == null) {
-                result.error("ANCHOR_NOT_FOUND", "Anchor with ID $anchorId not found", null)
-                return
-            }
-
-            val cloudAnchorNode = CloudAnchorNode(sceneView.engine, anchor)
-            cloudAnchorNode.host(session) { cloudAnchorId, state ->
-                if (state == CloudAnchorState.SUCCESS && cloudAnchorId != null) {
-                    result.success(cloudAnchorId)
-                } else {
-                    result.error("HOSTING_ERROR", "Failed to host cloud anchor: $state", null)
-                }
-            }
-            sceneView.addChildNode(cloudAnchorNode)
-        } catch (e: Exception) {
-            result.error("HOST_CLOUD_ANCHOR_ERROR", e.message, null)
-        }
-    }
-
-    private fun handleResolveCloudAnchor(
-        call: MethodCall,
-        result: MethodChannel.Result,
-    ) {
-        try {
-            val cloudAnchorId = call.argument<String>("cloudAnchorId")
-            if (cloudAnchorId == null) {
-                result.error("INVALID_ARGUMENT", "Cloud Anchor ID is required", null)
-                return
-            }
-
-            val session = sceneView.session
-            if (session == null) {
-                result.error("SESSION_ERROR", "AR Session is not available", null)
-                return
-            }
-
-            CloudAnchorNode.resolve(
-                sceneView.engine,
-                session,
-                cloudAnchorId,
-            ) { state, node ->
-                if (!state.isError && node != null) {
-                    sceneView.addChildNode(node)
-                    result.success(null)
-                } else {
-                    result.error("RESOLVE_ERROR", "Failed to resolve cloud anchor: $state", null)
-                }
-            }
-        } catch (e: Exception) {
-            result.error("RESOLVE_CLOUD_ANCHOR_ERROR", e.message, null)
-        }
-    }
-
-    private fun handleRemoveAnchor(
-        anchorName: String?,
-        result: MethodChannel.Result,
-    ) {
-        try {
-            if (anchorName == null) {
-                result.error("INVALID_ARGUMENT", "Anchor name is required", null)
-                return
-            }
-
-            val anchor = anchorNodesMap[anchorName]
-            if (anchor != null) {
-                sceneView.removeChildNode(anchor)
-                anchor.anchor?.detach()
-                result.success(null)
+            val assetKey = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset(path)
+            val texture = ImageTexture.Builder().bitmap(loader.assets, assetKey).build(engine)
+            val planeMaterial = findLoaderMaterials(loader).firstOrNull { it.name == PLANE_MATERIAL_NAME }
+            if (planeMaterial != null) {
+                planeMaterial.defaultInstance.setTexture(PLANE_TEXTURE_PARAM, texture)
             } else {
-                result.error("ANCHOR_NOT_FOUND", "Anchor with name $anchorName not found", null)
+                Log.w(TAG, "Plane material not found; keeping the default plane texture")
             }
         } catch (e: Exception) {
-            result.error("REMOVE_ANCHOR_ERROR", e.message, null)
+            Log.e(TAG, "Custom plane texture could not be applied: ${e.message}", e)
         }
+    }
+
+    private fun findLoaderMaterials(loader: MaterialLoader): List<Material> {
+        for (field in MaterialLoader::class.java.declaredFields) {
+            if (!List::class.java.isAssignableFrom(field.type)) continue
+            field.isAccessible = true
+            val list = field.get(loader) as? List<*> ?: continue
+            val materials = synchronized(list) { list.filterIsInstance<Material>() }
+            if (materials.isNotEmpty()) return materials
+        }
+        return emptyList()
+    }
+
+    private fun handleShowPlanes(call: MethodCall, result: MethodChannel.Result) {
+        showPlanes = call.argument<Boolean>("showPlanes") ?: false
+        result.success(null)
+    }
+
+    private fun handleDisableCamera(result: MethodChannel.Result) {
+        owners.setPausedByApp(true) // ARSceneView pauses the session and releases the camera
+        result.success(null)
+    }
+
+    private fun handleEnableCamera(result: MethodChannel.Result) {
+        owners.setPausedByApp(false)
+        result.success(null)
     }
 
     private fun handleGetCameraPose(result: MethodChannel.Result) {
-        try {
-            val frame = sceneView.session?.update()
-            val cameraPose = frame?.camera?.pose
-            if (cameraPose != null) {
-                val poseData =
-                    mapOf(
-                        "position" to
-                            mapOf(
-                                "x" to cameraPose.tx(),
-                                "y" to cameraPose.ty(),
-                                "z" to cameraPose.tz(),
-                            ),
-                        "rotation" to
-                            mapOf(
-                                "x" to cameraPose.rotationQuaternion[0],
-                                "y" to cameraPose.rotationQuaternion[1],
-                                "z" to cameraPose.rotationQuaternion[2],
-                                "w" to cameraPose.rotationQuaternion[3],
-                            ),
-                    )
-                result.success(poseData)
-            } else {
-                result.error("NO_CAMERA_POSE", "Camera pose is not available", null)
-            }
-        } catch (e: Exception) {
-            result.error("CAMERA_POSE_ERROR", e.message, null)
-        }
+        val cameraPose = lastFrame?.camera?.pose
+        if (cameraPose != null) result.success(serializePoseMap(cameraPose))
+        else result.error("NO_CAMERA_POSE", "Camera pose is not available yet", null)
     }
 
-    private fun handleGetAnchorPose(
-        call: MethodCall,
-        result: MethodChannel.Result,
-    ) {
-        try {
-            val anchorId = call.argument<String>("anchorId")
-            if (anchorId == null) {
-                result.error("INVALID_ARGUMENT", "Anchor ID is required", null)
-                return
-            }
-
-            val anchor = sceneView.session?.allAnchors?.find { it.cloudAnchorId == anchorId }
-            if (anchor != null) {
-                val anchorPose = anchor.pose
-                val poseData =
-                    mapOf(
-                        "position" to
-                            mapOf(
-                                "x" to anchorPose.tx(),
-                                "y" to anchorPose.ty(),
-                                "z" to anchorPose.tz(),
-                            ),
-                        "rotation" to
-                            mapOf(
-                                "x" to anchorPose.rotationQuaternion[0],
-                                "y" to anchorPose.rotationQuaternion[1],
-                                "z" to anchorPose.rotationQuaternion[2],
-                                "w" to anchorPose.rotationQuaternion[3],
-                            ),
-                    )
-                result.success(poseData)
-            } else {
-                result.error("ANCHOR_NOT_FOUND", "Anchor with ID $anchorId not found", null)
-            }
-        } catch (e: Exception) {
-            result.error("ANCHOR_POSE_ERROR", e.message, null)
+    private fun handleGetAnchorPose(call: MethodCall, result: MethodChannel.Result) {
+        val anchorId = call.argument<String>("anchorId")
+        if (anchorId == null) {
+            result.error("INVALID_ARGUMENT", "Anchor ID is required", null)
+            return
         }
+        // Accepts a cloud anchor id or an anchor name given to addAnchor.
+        val anchor = session?.allAnchors?.find { it.cloudAnchorId == anchorId }
+            ?: anchorNodesMap[anchorId]?.anchor
+        if (anchor != null) result.success(serializePoseMap(anchor.pose))
+        else result.error("ANCHOR_NOT_FOUND", "Anchor with ID $anchorId not found", null)
     }
+
+    private fun serializePoseMap(pose: Pose): Map<String, Any> = mapOf(
+        "position" to mapOf("x" to pose.tx(), "y" to pose.ty(), "z" to pose.tz()),
+        "rotation" to mapOf(
+            "x" to pose.rotationQuaternion[0],
+            "y" to pose.rotationQuaternion[1],
+            "z" to pose.rotationQuaternion[2],
+            "w" to pose.rotationQuaternion[3],
+        ),
+    )
 
     private fun handleSnapshot(result: MethodChannel.Result) {
-        try {
-            mainScope.launch {
-                val bitmap =
-                    withContext(Dispatchers.Main) {
-                        val bitmap =
-                            Bitmap.createBitmap(
-                                sceneView.width,
-                                sceneView.height,
-                                Bitmap.Config.ARGB_8888,
-                            )
-
-                        try {
-                            val listener =
-                                PixelCopy.OnPixelCopyFinishedListener { copyResult ->
-                                    if (copyResult == PixelCopy.SUCCESS) {
-                                        val byteStream = java.io.ByteArrayOutputStream()
-                                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, byteStream)
-                                        val byteArray = byteStream.toByteArray()
-                                        result.success(byteArray)
-                                    } else {
-                                        result.error("SNAPSHOT_ERROR", "Failed to capture snapshot", null)
-                                    }
-                                }
-
-                            PixelCopy.request(
-                                sceneView,
-                                bitmap,
-                                listener,
-                                Handler(Looper.getMainLooper()),
-                            )
-                        } catch (e: Exception) {
-                            result.error("SNAPSHOT_ERROR", e.message, null)
-                        }
-                    }
-            }
-        } catch (e: Exception) {
-            result.error("SNAPSHOT_ERROR", e.message, null)
-        }
-    }
-
-    private fun handleShowPlanes(
-        call: MethodCall,
-        result: MethodChannel.Result,
-    ) {
-        try {
-            val showPlanes = call.argument<Boolean>("showPlanes") ?: false
-            sceneView.apply {
-                planeRenderer.isEnabled = showPlanes
-            }
-            result.success(null)
-        } catch (e: Exception) {
-            result.error("SHOW_PLANES_ERROR", e.message, null)
-        }
-    }
-
-    private fun handleAddAnchor(
-        call: MethodCall,
-        result: MethodChannel.Result,
-    ) {
-        try {
-            val anchorType = call.argument<Int>("type")
-            if (anchorType == 0) { // Plane Anchor
-                val transform = call.argument<ArrayList<Double>>("transformation")
-                val name = call.argument<String>("name")
-
-                if (name != null && transform != null) {
-                    try {
-                        // Décomposer la matrice de transformation
-                        val (position, rotation) = deserializeMatrix4(transform)
-
-                        val pose =
-                            Pose(
-                                floatArrayOf(position.x, position.y, position.z),
-                                floatArrayOf(rotation.x, rotation.y, rotation.z, 1f),
-                            )
-
-                        val anchor = sceneView.session?.createAnchor(pose)
-                        if (anchor != null) {
-                            val anchorNode = AnchorNode(sceneView.engine, anchor)
-                            try {
-                                anchorNode.transform =
-                                    Transform(
-                                        position = position,
-                                        rotation = rotation,
-                                    )
-                            } catch (e: Exception) {
-                                Log.w(TAG, "Transform warning suppressed: ${e.message}")
-                            }
-
-                            sceneView.addChildNode(anchorNode)
-                            anchorNodesMap[name] = anchorNode
-                            result.success(true)
-                        } else {
-                            result.success(false)
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Error in transform calculation: ${e.message}")
-                        result.success(false)
-                    }
-                } else {
-                    result.success(false)
+        mainScope.launch {
+            try {
+                val textureView = findTextureView(composeView)
+                val bitmap = textureView?.bitmap
+                if (bitmap == null) {
+                    result.error("SNAPSHOT_ERROR", "The AR camera view is not ready yet", null)
+                    return@launch
                 }
-            } else {
-                result.success(false)
+                val bytes = withContext(Dispatchers.Default) {
+                    ByteArrayOutputStream().use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                        out.toByteArray()
+                    }.also { bitmap.recycle() }
+                }
+                result.success(bytes)
+            } catch (e: Exception) {
+                result.error("SNAPSHOT_ERROR", e.message, null)
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error in handleAddAnchor: ${e.message}")
-            e.printStackTrace()
-            result.success(false)
         }
+    }
+
+    private fun findTextureView(view: View): TextureView? {
+        if (view is TextureView) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) findTextureView(view.getChildAt(i))?.let { return it }
+        }
+        return null
     }
 
     // setImageTarget { bytes: ByteArray (JPG/PNG of the page), widthMeters: Double? }
@@ -1015,39 +587,40 @@ class ArView(
             result.error("NO_IMAGE", "Target image bytes are missing", null)
             return
         }
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        if (bitmap == null) {
-            result.error("BAD_IMAGE", "Target image could not be decoded", null)
-            return
-        }
-        // Configure the LIVE session (sceneView.configureSession only runs when a
-        // session is first created, so it would silently do nothing here).
-        val session = sceneView.session
-        if (session == null) {
-            result.error("NO_SESSION", "AR session not ready yet", null)
-            return
-        }
-        try {
-            val db = AugmentedImageDatabase(session)
-            if (widthMeters != null && widthMeters > 0) {
-                db.addImage(IMAGE_TARGET_ANCHOR, bitmap, widthMeters.toFloat())
-            } else {
-                db.addImage(IMAGE_TARGET_ANCHOR, bitmap)
+        mainScope.launch {
+            val bitmap = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+            if (bitmap == null) {
+                result.error("BAD_IMAGE", "Target image could not be decoded", null)
+                return@launch
             }
-            session.configure(session.config.apply {
-                augmentedImageDatabase = db
-                focusMode = Config.FocusMode.AUTO
-            })
-            imageTargetActive = true
-            imageTargetAnchored = false
-            imageTrackingState = null
-            result.success(true)
-        } catch (e: ImageInsufficientQualityException) {
-            // Too few distinct features (plain/blurry page) — ARCore can't track it.
-            result.error("IMAGE_QUALITY", e.message ?: "Image has too few features", null)
-        } catch (e: Exception) {
-            Log.e(TAG, "setImageTarget failed", e)
-            result.error("IMAGE_TARGET_ERROR", e.message, null)
+            // The session may still be starting when the page image arrives: wait for it.
+            val session = awaitSession()
+            if (session == null) {
+                result.error("NO_SESSION", "The AR camera could not start", null)
+                return@launch
+            }
+            try {
+                val db = AugmentedImageDatabase(session)
+                if (widthMeters != null && widthMeters > 0) {
+                    db.addImage(IMAGE_TARGET_ANCHOR, bitmap, widthMeters.toFloat())
+                } else {
+                    db.addImage(IMAGE_TARGET_ANCHOR, bitmap)
+                }
+                session.configure(session.config.apply {
+                    augmentedImageDatabase = db
+                    focusMode = Config.FocusMode.AUTO
+                })
+                imageTargetActive = true
+                imageTargetAnchored = false
+                imageTrackingState = null
+                result.success(true)
+            } catch (e: ImageInsufficientQualityException) {
+                // Too few distinct features (plain/blurry page) — ARCore can't track it.
+                result.error("IMAGE_QUALITY", e.message ?: "Image has too few features", null)
+            } catch (e: Exception) {
+                Log.e(TAG, "setImageTarget failed", e)
+                result.error("IMAGE_TARGET_ERROR", e.message, null)
+            }
         }
     }
 
@@ -1057,10 +630,11 @@ class ArView(
             image.trackingMethod == AugmentedImage.TrackingMethod.FULL_TRACKING
 
         if (full && !imageTargetAnchored) {
+            val engine = engine ?: return
             try {
                 val anchor = image.createAnchor(image.centerPose)
-                val anchorNode = AnchorNode(sceneView.engine, anchor)
-                sceneView.addChildNode(anchorNode)
+                val anchorNode = AnchorNode(engine, anchor)
+                addTopNode(anchorNode)
                 anchorNodesMap[IMAGE_TARGET_ANCHOR] = anchorNode
                 imageTargetAnchored = true
                 val info = mapOf(
@@ -1081,223 +655,41 @@ class ArView(
         }
     }
 
-    private fun handleInitGoogleCloudAnchorMode(result: MethodChannel.Result) {
+    // ═════════════════════════════════════════════════════════════════════════
+    // Taps
+    // ═════════════════════════════════════════════════════════════════════════
+
+    private fun onSingleTap(motionEvent: MotionEvent, node: Node?) {
+        if (node != null) {
+            var anchorName: String? = null
+            var currentNode: Node? = node
+            while (currentNode != null && anchorName == null) {
+                anchorName = anchorNodesMap.entries.firstOrNull { it.value === currentNode }?.key
+                currentNode = currentNode.parent
+            }
+            if (handleTaps) objectChannel.invokeMethod("onNodeTap", listOf(anchorName))
+            return
+        }
+        val frame = lastFrame ?: return
         try {
-            Log.d(TAG, "🔄 Initialisation du mode Cloud Anchor...")
-            sceneView.session?.let { session ->
-                session.configure(session.config.apply {
-                    cloudAnchorMode = Config.CloudAnchorMode.ENABLED
-                })
-            }
-            result.success(null)
+            val planeHits = frame.hitTest(motionEvent)
+                .filter { hit ->
+                    val trackable = hit.trackable
+                    trackable is Plane && trackable.trackingState == TrackingState.TRACKING
+                }.map { hit ->
+                    mapOf(
+                        "type" to 1,
+                        "distance" to hit.distance.toDouble(),
+                        "position" to mapOf(
+                            "x" to hit.hitPose.tx().toDouble(),
+                            "y" to hit.hitPose.ty().toDouble(),
+                            "z" to hit.hitPose.tz().toDouble(),
+                        ),
+                    )
+                }
+            notifyPlaneOrPointTap(planeHits)
         } catch (e: Exception) {
-            Log.e(TAG, "❌ Erreur lors de l'initialisation du mode Cloud Anchor", e)
-            mainScope.launch {
-                sessionChannel.invokeMethod("onError", listOf("Error initializing cloud anchor mode: ${e.message}"))
-            }
-            result.error("CLOUD_ANCHOR_INIT_ERROR", e.message, null)
-        }
-    }
-
-    private fun handleUploadAnchor(call: MethodCall, result: MethodChannel.Result) {
-        try {
-            val anchorName = call.argument<String>("name")
-            Log.d(TAG, "⚓ Début de l'upload de l'ancre: $anchorName")
-            
-            // Vérifier si le mode Cloud Anchor est initialisé
-            val session = sceneView.session
-            if (session == null) {
-                Log.e(TAG, "❌ Erreur: session AR non disponible")
-                result.error("SESSION_ERROR", "AR Session is not available", null)
-                return
-            }
-
-            // Vérifier et initialiser le mode Cloud Anchor si nécessaire
-            Log.d(TAG, "🔄 Vérification de la configuration Cloud Anchor...")
-            try {
-                sceneView.configureSession { session, config ->
-                    config.cloudAnchorMode = Config.CloudAnchorMode.ENABLED
-                    config.updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
-                }
-                Log.d(TAG, "✅ Mode Cloud Anchor configuré avec succès")
-            } catch (e: Exception) {
-                Log.e(TAG, "❌ Erreur lors de la configuration du mode Cloud Anchor", e)
-                result.error("CLOUD_ANCHOR_CONFIG_ERROR", e.message, null)
-                return
-            }
-
-            // Continuer avec le reste du code existant...
-            if (anchorName == null) {
-                Log.e(TAG, "❌ Erreur: nom de l'ancre manquant")
-                result.error("INVALID_ARGUMENT", "Anchor name is required", null)
-                return
-            }
-
-            Log.d(TAG, "📱 Vérification de la capacité à héberger l'ancre cloud...")
-            if (!session.canHostCloudAnchor(sceneView.cameraNode)) {
-                Log.e(TAG, "❌ Erreur: données visuelles insuffisantes pour héberger l'ancre cloud")
-                result.error("HOSTING_ERROR", "Insufficient visual data to host", null)
-                return
-            }
-
-            val anchorNode = anchorNodesMap[anchorName]
-            if (anchorNode == null) {
-                Log.e(TAG, "❌ Erreur: ancre non trouvée: $anchorName")
-                Log.d(TAG, "📍 Ancres disponibles: ${anchorNodesMap.keys}")
-                result.error("ANCHOR_NOT_FOUND", "Anchor not found: $anchorName", null)
-                return
-            }
-
-            Log.d(TAG, "🔄 Création du CloudAnchorNode...")
-            val cloudAnchorNode = CloudAnchorNode(sceneView.engine, anchorNode.anchor!!)
-            
-            Log.d(TAG, "☁️ Début de l'hébergement de l'ancre cloud...")
-            cloudAnchorNode.host(session) { cloudAnchorId, state ->
-                Log.d(TAG, "📡 État de l'hébergement: $state, ID: $cloudAnchorId")
-                mainScope.launch {
-                    if (state == CloudAnchorState.SUCCESS && cloudAnchorId != null) {
-                        Log.d(TAG, "✅ Ancre cloud hébergée avec succès: $cloudAnchorId")
-                        val args = mapOf(
-                            "name" to anchorName,
-                            "cloudanchorid" to cloudAnchorId
-                        )
-                        anchorChannel.invokeMethod("onCloudAnchorUploaded", args)
-                        result.success(true)
-                    } else {
-                        Log.e(TAG, "❌ Échec de l'hébergement de l'ancre cloud: $state")
-                        sessionChannel.invokeMethod("onError", listOf("Failed to host cloud anchor: $state"))
-                        result.error("HOSTING_ERROR", "Failed to host cloud anchor: $state", null)
-                    }
-                }
-            }
-            
-            Log.d(TAG, "➕ Ajout du CloudAnchorNode à la scène...")
-            sceneView.addChildNode(cloudAnchorNode)
-            
-        } catch (e: Exception) {
-            Log.e(TAG, "❌ Exception lors de l'upload de l'ancre", e)
-            Log.e(TAG, "Stack trace:", e)
-            result.error("UPLOAD_ANCHOR_ERROR", e.message, null)
-        }
-    }
-
-    private fun handleDownloadAnchor(call: MethodCall, result: MethodChannel.Result) {
-        try {
-            val cloudAnchorId = call.argument<String>("cloudanchorid")
-            if (cloudAnchorId == null) {
-                mainScope.launch {
-                    sessionChannel.invokeMethod("onError", listOf("Cloud Anchor ID is required"))
-                }
-                result.error("INVALID_ARGUMENT", "Cloud Anchor ID is required", null)
-                return
-            }
-
-            val session = sceneView.session
-            if (session == null) {
-                mainScope.launch {
-                    sessionChannel.invokeMethod("onError", listOf("AR Session is not available"))
-                }
-                result.error("SESSION_ERROR", "AR Session is not available", null)
-                return
-            }
-
-            CloudAnchorNode.resolve(
-                sceneView.engine,
-                session,
-                cloudAnchorId
-            ) { state, node ->
-                mainScope.launch {
-                    if (!state.isError && node != null) {
-                        sceneView.addChildNode(node)
-                        val anchorData = mapOf(
-                            "type" to 0,
-                            "cloudanchorid" to cloudAnchorId
-                        )
-                        anchorChannel.invokeMethod(
-                            "onAnchorDownloadSuccess",
-                            anchorData,
-                            object : MethodChannel.Result {
-                                override fun success(result: Any?) {
-                                    val anchorName = result.toString()
-                                    anchorNodesMap[anchorName] = node
-                                }
-
-                                override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
-                                    sessionChannel.invokeMethod("onError", listOf("Error registering downloaded anchor: $errorMessage"))
-                                }
-
-                                override fun notImplemented() {
-                                    sessionChannel.invokeMethod("onError", listOf("Error registering downloaded anchor: not implemented"))
-                                }
-                            }
-                        )
-                        result.success(true)
-                    } else {
-                        sessionChannel.invokeMethod("onError", listOf("Failed to resolve cloud anchor: $state"))
-                        result.error("RESOLVE_ERROR", "Failed to resolve cloud anchor: $state", null)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            mainScope.launch {
-                sessionChannel.invokeMethod("onError", listOf("Error downloading anchor: ${e.message}"))
-            }
-            result.error("DOWNLOAD_ANCHOR_ERROR", e.message, null)
-        }
-    }
-
-    override fun getView(): View = rootLayout
-
-    override fun dispose() {
-        Log.i(TAG, "dispose")
-        sessionChannel.setMethodCallHandler(null)
-        objectChannel.setMethodCallHandler(null)
-        anchorChannel.setMethodCallHandler(null)
-        nodesMap.clear()
-        sceneView.destroy()
-        pointCloudNodes.toList().forEach { removePointCloudNode(it) }
-        pointCloudModelInstances.clear()
-    }
-
-    private fun notifyError(error: String) {
-        mainScope.launch {
-            sessionChannel.invokeMethod("onError", listOf(error))
-        }
-    }
-
-    private fun notifyCloudAnchorUploaded(args: Map<String, Any>) {
-        mainScope.launch {
-            anchorChannel.invokeMethod("onCloudAnchorUploaded", args)
-        }
-    }
-
-    private fun notifyAnchorDownloadSuccess(
-        anchorData: Map<String, Any>,
-        result: MethodChannel.Result,
-    ) {
-        mainScope.launch {
-            anchorChannel.invokeMethod(
-                "onAnchorDownloadSuccess",
-                anchorData,
-                object : MethodChannel.Result {
-                    override fun success(result: Any?) {
-                        val anchorName = result.toString()
-                        // Mettre à jour l'ancre avec le nom reçu
-                    }
-
-                    override fun error(
-                        errorCode: String,
-                        errorMessage: String?,
-                        errorDetails: Any?,
-                    ) {
-                        notifyError("Error while registering downloaded anchor: $errorMessage")
-                    }
-
-                    override fun notImplemented() {
-                        notifyError("Error while registering downloaded anchor")
-                    }
-                },
-            )
+            Log.w(TAG, "Tap hit test failed: ${e.message}")
         }
     }
 
@@ -1305,136 +697,697 @@ class ArView(
         mainScope.launch {
             try {
                 val serializedResults = ArrayList<HashMap<String, Any>>()
-                hitResults.forEach { hit ->
-                    serializedResults.add(serializeHitResult(hit))
-                }
+                hitResults.forEach { serializedResults.add(serializeHitResult(it)) }
                 sessionChannel.invokeMethod("onPlaneOrPointTap", serializedResults)
             } catch (e: Exception) {
-                e.printStackTrace()
+                Log.e(TAG, "onPlaneOrPointTap failed", e)
             }
         }
     }
 
-    private fun getPointCloudModelInstance(): ModelInstance? {
+    // ═════════════════════════════════════════════════════════════════════════
+    // Object channel
+    // ═════════════════════════════════════════════════════════════════════════
+
+    /** Where the model file is, in a form SceneView 4's loader understands. */
+    private fun resolveModelLocation(nodeData: Map<String, Any>): String? {
+        val uri = nodeData["uri"] as? String ?: return null
+        val type = (nodeData["type"] as? Number)?.toInt() ?: return null
+        return when (type) {
+            // GLTF2 model from the Flutter asset folder
+            0 -> FlutterInjector.instance().flutterLoader().getLookupKeyForAsset(uri)
+            // GLB from the web (http/https, incl. the app's local cache server on 127.0.0.1)
+            1 -> uri
+            // GLB / GLTF2 in the app's documents folder (path_provider's
+            // getApplicationDocumentsDirectory = <dataDir>/app_flutter). SceneView 4 reads a
+            // plain path as an APK asset, so local files are passed as file:// URIs.
+            2, 3 -> {
+                val file = if (uri.startsWith("/")) File(uri)
+                else File(viewContext.applicationInfo.dataDir, "app_flutter/$uri")
+                Uri.fromFile(file).toString()
+            }
+            else -> null
+        }
+    }
+
+    private suspend fun buildModelNode(nodeData: Map<String, Any>): ModelNode? {
+        val fileLocation = resolveModelLocation(nodeData) ?: return null
+        @Suppress("UNCHECKED_CAST")
+        val transformation = nodeData["transformation"] as? List<Double> ?: return null
+        if (!awaitEngine()) return null
+        val loader = modelLoader ?: return null
+
+        return try {
+            val modelInstance = loader.loadModelInstance(fileLocation) ?: return null
+            if (disposed || modelLoader == null) return null // view closed while downloading
+            object : ModelNode(
+                modelInstance = modelInstance,
+                scaleToUnits = transformation.first().toFloat(),
+            ) {
+                override fun onMoveBegin(detector: MoveGestureDetector, e: MotionEvent): Boolean {
+                    if (!handlePans) return false
+                    val defaultResult = super.onMoveBegin(detector, e)
+                    objectChannel.invokeMethod("onPanStart", name)
+                    return defaultResult
+                }
+
+                override fun onMove(detector: MoveGestureDetector, e: MotionEvent): Boolean {
+                    if (!handlePans) return false
+                    val defaultResult = super.onMove(detector, e)
+                    objectChannel.invokeMethod("onPanChange", name)
+                    return defaultResult
+                }
+
+                override fun onMoveEnd(detector: MoveGestureDetector, e: MotionEvent) {
+                    if (!handlePans) return
+                    super.onMoveEnd(detector, e)
+                    objectChannel.invokeMethod(
+                        "onPanEnd",
+                        mapOf("name" to name, "transform" to transform.toFloatArray().toList()),
+                    )
+                }
+
+                override fun onRotateBegin(detector: RotateGestureDetector, e: MotionEvent): Boolean {
+                    if (!handleRotation) return false
+                    val defaultResult = super.onRotateBegin(detector, e)
+                    objectChannel.invokeMethod("onRotationStart", name)
+                    return defaultResult
+                }
+
+                override fun onRotate(detector: RotateGestureDetector, e: MotionEvent): Boolean {
+                    if (!handleRotation) return false
+                    val defaultResult = super.onRotate(detector, e)
+                    objectChannel.invokeMethod("onRotationChange", name)
+                    return defaultResult
+                }
+
+                override fun onRotateEnd(detector: RotateGestureDetector, e: MotionEvent) {
+                    if (!handleRotation) return
+                    super.onRotateEnd(detector, e)
+                    objectChannel.invokeMethod(
+                        "onRotationEnd",
+                        mapOf("name" to name, "transform" to transform.toFloatArray().toList()),
+                    )
+                }
+            }.apply {
+                // Same flags as before: isEditable stays false (as in the SceneView 2 version),
+                // so on-model native gestures stay off and the app's own controls move the model.
+                isPositionEditable = handlePans
+                isRotationEditable = handleRotation
+                name = nodeData["name"] as? String
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Model could not be loaded: $fileLocation", e)
+            null
+        }
+    }
+
+    private fun registerNode(node: ModelNode) {
+        node.name?.let { nodeName ->
+            // Re-using a name replaces the old node instead of leaking it.
+            nodesMap.remove(nodeName)?.let { old -> if (old !== node) destroyModelNode(old) }
+            nodesMap[nodeName] = node
+        }
+    }
+
+    private fun handleAddNode(nodeData: Map<String, Any>, result: MethodChannel.Result) {
+        mainScope.launch {
+            try {
+                val node = buildModelNode(nodeData)
+                if (node != null) {
+                    addTopNode(node)
+                    registerNode(node)
+                    result.success(true)
+                } else {
+                    result.success(false)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "addNode failed", e)
+                result.success(false)
+            }
+        }
+    }
+
+    private fun handleAddNodeToPlaneAnchor(call: MethodCall, result: MethodChannel.Result) {
+        @Suppress("UNCHECKED_CAST")
+        val nodeData = call.arguments as? Map<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val dictNode = nodeData?.get("node") as? Map<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val dictAnchor = nodeData?.get("anchor") as? Map<String, Any>
+        if (dictNode == null || dictAnchor == null) {
+            result.success(false)
+            return
+        }
+        val anchorName = dictAnchor["name"] as? String
+        mainScope.launch {
+            try {
+                val anchorNode = anchorNodesMap[anchorName]
+                if (anchorNode == null) {
+                    result.success(false)
+                    return@launch
+                }
+                val node = buildModelNode(dictNode)
+                if (node == null || anchorNodesMap[anchorName] !== anchorNode) {
+                    node?.let { destroyModelNode(it) }
+                    result.success(false)
+                    return@launch
+                }
+                anchorNode.addChildNode(node)
+                addTopNode(anchorNode)
+                registerNode(node)
+                result.success(true)
+            } catch (e: Exception) {
+                Log.e(TAG, "addNodeToPlaneAnchor failed", e)
+                result.success(false)
+            }
+        }
+    }
+
+    private fun handleAddNodeToScreenPosition(call: MethodCall, result: MethodChannel.Result) {
+        @Suppress("UNCHECKED_CAST")
+        val nodeData = call.arguments as? Map<String, Any>
+        val screenPosition = call.argument<Map<String, Double>>("screenPosition")
+        if (nodeData == null || screenPosition == null) {
+            result.error("INVALID_ARGUMENT", "Node data or screen position is null", null)
+            return
+        }
+        mainScope.launch {
+            try {
+                val node = buildModelNode(nodeData)
+                val engine = engine
+                if (node == null || engine == null) {
+                    result.error("ADD_NODE_TO_SCREEN_ERROR", "The model could not be loaded", null)
+                    return@launch
+                }
+                val hitResultNode = HitResultNode(
+                    engine = engine,
+                    xPx = screenPosition["x"]?.toFloat() ?: 0f,
+                    yPx = screenPosition["y"]?.toFloat() ?: 0f,
+                ).apply { addChildNode(node) }
+                addTopNode(hitResultNode)
+                registerNode(node)
+                result.success(null)
+            } catch (e: Exception) {
+                result.error("ADD_NODE_TO_SCREEN_ERROR", e.message, null)
+            }
+        }
+    }
+
+    /**
+     * Takes a model node out of the scene. Its Filament asset is freed by the ModelLoader when
+     * the AR view closes (freeing it here could race the node's own teardown).
+     */
+    private fun destroyModelNode(node: ModelNode) {
+        if (!removeTopNode(node)) {
+            node.parent?.removeChildNode(node)
+            node.destroy()
+        }
+    }
+
+    private fun handleRemoveNode(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            @Suppress("UNCHECKED_CAST")
+            val nodeData = call.arguments as? Map<String, Any>
+            val nodeName = nodeData?.get("name") as? String
+            if (nodeName == null) {
+                result.error("INVALID_ARGUMENT", "Node name is required", null)
+                return
+            }
+            val node = nodesMap.remove(nodeName)
+            if (node != null) {
+                destroyModelNode(node)
+                result.success(nodeName)
+            } else {
+                result.error("NODE_NOT_FOUND", "Node with name $nodeName not found", null)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error removing node", e)
+            result.error("REMOVE_NODE_ERROR", e.message, null)
+        }
+    }
+
+    private fun handleTransformNode(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            if (!(handlePans || handleRotation)) {
+                result.success(null)
+                return
+            }
+            val name = call.argument<String>("name")
+            val transform = call.argument<List<Double>>("transformation")
+            if (name == null) {
+                result.error("INVALID_ARGUMENT", "Node name is required", null)
+                return
+            }
+            if (transform == null) {
+                result.error("INVALID_TRANSFORMATION", "Transformation is required", null)
+                return
+            }
+            if (transform.size != 16) {
+                result.error("INVALID_TRANSFORMATION", "Transformation must be a 4x4 matrix (16 values)", null)
+                return
+            }
+            val node = nodesMap[name]
+            if (node == null) {
+                // The model may still be loading (or was just removed): nothing to move yet.
+                result.error("NODE_NOT_FOUND", "Node with name $name not found", null)
+                return
+            }
+
+            val sx = kotlin.math.sqrt((transform[0] * transform[0] + transform[1] * transform[1] + transform[2] * transform[2]).toFloat())
+            val sy = kotlin.math.sqrt((transform[4] * transform[4] + transform[5] * transform[5] + transform[6] * transform[6]).toFloat())
+            val sz = kotlin.math.sqrt((transform[8] * transform[8] + transform[9] * transform[9] + transform[10] * transform[10]).toFloat())
+
+            // Extract Y-first Euler angles and convert radians -> degrees for SceneView
+            // (MITRA fix, unchanged: SceneView 2 and 4 both build the quaternion with
+            // kotlin-math's Quaternion.fromEuler from degrees).
+            val rotX = Math.toDegrees(
+                kotlin.math.atan2(-transform[9], kotlin.math.sqrt(transform[8] * transform[8] + transform[10] * transform[10]))
+            ).toFloat()
+            val rotY = Math.toDegrees(kotlin.math.atan2(transform[8], transform[10])).toFloat()
+            val rotZ = Math.toDegrees(kotlin.math.atan2(transform[1], transform[5])).toFloat()
+
+            node.transform(
+                position = Position(
+                    x = transform[12].toFloat(),
+                    y = transform[13].toFloat(),
+                    z = transform[14].toFloat(),
+                ),
+                rotation = Rotation(x = rotX, y = rotY, z = rotZ),
+                scale = Scale(x = sx, y = sy, z = sz),
+            )
+            result.success(null)
+        } catch (e: Exception) {
+            result.error("TRANSFORM_NODE_ERROR", e.message, null)
+        }
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // Anchor channel
+    // ═════════════════════════════════════════════════════════════════════════
+
+    private fun handleAddAnchor(call: MethodCall, result: MethodChannel.Result) {
+        val anchorType = call.argument<Int>("type")
+        val transform = call.argument<ArrayList<Double>>("transformation")
+        val name = call.argument<String>("name")
+        if (anchorType != 0 || name == null || transform == null) { // 0 = plane anchor
+            result.success(false)
+            return
+        }
+        mainScope.launch {
+            try {
+                val (position, rotation) = deserializeMatrix4(transform)
+                val pose = Pose(
+                    floatArrayOf(position.x, position.y, position.z),
+                    floatArrayOf(rotation.x, rotation.y, rotation.z, 1f),
+                )
+                val session = awaitSession()
+                val engine = engine
+                if (session == null || engine == null) {
+                    result.success(false)
+                    return@launch
+                }
+                val anchor = session.createAnchor(pose)
+                val anchorNode = AnchorNode(engine, anchor)
+                // Re-using an anchor name replaces the old anchor.
+                anchorNodesMap.remove(name)?.let { old -> removeAnchorNode(old) }
+                addTopNode(anchorNode)
+                anchorNodesMap[name] = anchorNode
+                result.success(true)
+            } catch (e: Exception) {
+                Log.e(TAG, "Error in handleAddAnchor: ${e.message}", e)
+                result.success(false)
+            }
+        }
+    }
+
+    private fun removeAnchorNode(anchorNode: AnchorNode) {
+        // Forget any model nodes attached to this anchor; destroy() below frees them.
+        val children = anchorNode.childNodes
+        nodesMap.entries.removeAll { (_, n) -> n in children }
+        runCatching { anchorNode.anchor.detach() }
+        if (!removeTopNode(anchorNode)) anchorNode.destroy()
+    }
+
+    private fun handleRemoveAnchor(anchorName: String?, result: MethodChannel.Result) {
+        try {
+            if (anchorName == null) {
+                result.error("INVALID_ARGUMENT", "Anchor name is required", null)
+                return
+            }
+            val anchorNode = anchorNodesMap.remove(anchorName)
+            if (anchorNode != null) {
+                removeAnchorNode(anchorNode)
+                if (anchorName == IMAGE_TARGET_ANCHOR) imageTargetAnchored = false
+                result.success(null)
+            } else {
+                result.error("ANCHOR_NOT_FOUND", "Anchor with name $anchorName not found", null)
+            }
+        } catch (e: Exception) {
+            result.error("REMOVE_ANCHOR_ERROR", e.message, null)
+        }
+    }
+
+    /** Turns on ARCore cloud anchors on the live session and keeps it on. */
+    private fun enableCloudAnchors(session: Session) {
+        if (session.config.cloudAnchorMode != Config.CloudAnchorMode.ENABLED) {
+            session.configure(session.config.apply {
+                cloudAnchorMode = Config.CloudAnchorMode.ENABLED
+            })
+        }
+        cloudAnchorMode = Config.CloudAnchorMode.ENABLED
+    }
+
+    private fun handleInitGoogleCloudAnchorMode(result: MethodChannel.Result) {
+        mainScope.launch {
+            try {
+                cloudAnchorMode = Config.CloudAnchorMode.ENABLED
+                awaitSession()?.let { enableCloudAnchors(it) }
+                result.success(null)
+            } catch (e: Exception) {
+                Log.e(TAG, "Cloud anchor mode could not be enabled", e)
+                notifyError("Error initializing cloud anchor mode: ${e.message}")
+                result.error("CLOUD_ANCHOR_INIT_ERROR", e.message, null)
+            }
+        }
+    }
+
+    private fun handleUploadAnchor(call: MethodCall, result: MethodChannel.Result) {
+        val anchorName = call.argument<String>("name")
+        if (anchorName == null) {
+            result.error("INVALID_ARGUMENT", "Anchor name is required", null)
+            return
+        }
+        mainScope.launch {
+            try {
+                val session = awaitSession()
+                val engine = engine
+                val cameraNode = cameraNode
+                if (session == null || engine == null || cameraNode == null) {
+                    result.error("SESSION_ERROR", "AR Session is not available", null)
+                    return@launch
+                }
+                enableCloudAnchors(session)
+                if (!session.canHostCloudAnchor(cameraNode)) {
+                    result.error("HOSTING_ERROR", "Insufficient visual data to host", null)
+                    return@launch
+                }
+                val anchorNode = anchorNodesMap[anchorName]
+                if (anchorNode == null) {
+                    result.error("ANCHOR_NOT_FOUND", "Anchor not found: $anchorName", null)
+                    return@launch
+                }
+                val cloudAnchorNode = CloudAnchorNode(engine, anchorNode.anchor)
+                cloudAnchorNode.host(session) { cloudAnchorId, state ->
+                    mainScope.launch {
+                        if (state == CloudAnchorState.SUCCESS && cloudAnchorId != null) {
+                            anchorChannel.invokeMethod(
+                                "onCloudAnchorUploaded",
+                                mapOf("name" to anchorName, "cloudanchorid" to cloudAnchorId),
+                            )
+                            result.success(true)
+                        } else {
+                            notifyError("Failed to host cloud anchor: $state")
+                            result.error("HOSTING_ERROR", "Failed to host cloud anchor: $state", null)
+                        }
+                    }
+                }
+                addTopNode(cloudAnchorNode)
+            } catch (e: Exception) {
+                Log.e(TAG, "uploadAnchor failed", e)
+                result.error("UPLOAD_ANCHOR_ERROR", e.message, null)
+            }
+        }
+    }
+
+    private fun handleDownloadAnchor(call: MethodCall, result: MethodChannel.Result) {
+        val cloudAnchorId = call.argument<String>("cloudanchorid")
+        if (cloudAnchorId == null) {
+            notifyError("Cloud Anchor ID is required")
+            result.error("INVALID_ARGUMENT", "Cloud Anchor ID is required", null)
+            return
+        }
+        mainScope.launch {
+            try {
+                val session = awaitSession()
+                val engine = engine
+                if (session == null || engine == null) {
+                    notifyError("AR Session is not available")
+                    result.error("SESSION_ERROR", "AR Session is not available", null)
+                    return@launch
+                }
+                enableCloudAnchors(session)
+                CloudAnchorNode.resolve(engine, session, cloudAnchorId) { state, node ->
+                    mainScope.launch {
+                        if (!state.isError && node != null) {
+                            addTopNode(node)
+                            anchorChannel.invokeMethod(
+                                "onAnchorDownloadSuccess",
+                                mapOf("type" to 0, "cloudanchorid" to cloudAnchorId),
+                                object : MethodChannel.Result {
+                                    override fun success(result: Any?) {
+                                        anchorNodesMap[result.toString()] = node
+                                    }
+
+                                    override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
+                                        notifyError("Error registering downloaded anchor: $errorMessage")
+                                    }
+
+                                    override fun notImplemented() {
+                                        notifyError("Error registering downloaded anchor: not implemented")
+                                    }
+                                },
+                            )
+                            result.success(true)
+                        } else {
+                            notifyError("Failed to resolve cloud anchor: $state")
+                            result.error("RESOLVE_ERROR", "Failed to resolve cloud anchor: $state", null)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                notifyError("Error downloading anchor: ${e.message}")
+                result.error("DOWNLOAD_ANCHOR_ERROR", e.message, null)
+            }
+        }
+    }
+
+    // Host / resolve by id (kept from the original plugin for completeness).
+    private fun handleHostCloudAnchor(call: MethodCall, result: MethodChannel.Result) {
+        val anchorId = call.argument<String>("anchorId")
+        if (anchorId == null) {
+            result.error("INVALID_ARGUMENT", "Anchor ID is required", null)
+            return
+        }
+        mainScope.launch {
+            try {
+                val session = awaitSession()
+                val engine = engine
+                val cameraNode = cameraNode
+                if (session == null || engine == null || cameraNode == null) {
+                    result.error("SESSION_ERROR", "AR Session is not available", null)
+                    return@launch
+                }
+                enableCloudAnchors(session)
+                if (!session.canHostCloudAnchor(cameraNode)) {
+                    result.error("HOSTING_ERROR", "Insufficient visual data to host", null)
+                    return@launch
+                }
+                val anchor = session.allAnchors.find { it.cloudAnchorId == anchorId }
+                    ?: anchorNodesMap[anchorId]?.anchor
+                if (anchor == null) {
+                    result.error("ANCHOR_NOT_FOUND", "Anchor with ID $anchorId not found", null)
+                    return@launch
+                }
+                val cloudAnchorNode = CloudAnchorNode(engine, anchor)
+                cloudAnchorNode.host(session) { cloudAnchorId, state ->
+                    mainScope.launch {
+                        if (state == CloudAnchorState.SUCCESS && cloudAnchorId != null) {
+                            result.success(cloudAnchorId)
+                        } else {
+                            result.error("HOSTING_ERROR", "Failed to host cloud anchor: $state", null)
+                        }
+                    }
+                }
+                addTopNode(cloudAnchorNode)
+            } catch (e: Exception) {
+                result.error("HOST_CLOUD_ANCHOR_ERROR", e.message, null)
+            }
+        }
+    }
+
+    private fun handleResolveCloudAnchor(call: MethodCall, result: MethodChannel.Result) {
+        val cloudAnchorId = call.argument<String>("cloudAnchorId")
+        if (cloudAnchorId == null) {
+            result.error("INVALID_ARGUMENT", "Cloud Anchor ID is required", null)
+            return
+        }
+        mainScope.launch {
+            try {
+                val session = awaitSession()
+                val engine = engine
+                if (session == null || engine == null) {
+                    result.error("SESSION_ERROR", "AR Session is not available", null)
+                    return@launch
+                }
+                enableCloudAnchors(session)
+                CloudAnchorNode.resolve(engine, session, cloudAnchorId) { state, node ->
+                    mainScope.launch {
+                        if (!state.isError && node != null) {
+                            addTopNode(node)
+                            result.success(null)
+                        } else {
+                            result.error("RESOLVE_ERROR", "Failed to resolve cloud anchor: $state", null)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                result.error("RESOLVE_CLOUD_ANCHOR_ERROR", e.message, null)
+            }
+        }
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // Feature points and world origin
+    // ═════════════════════════════════════════════════════════════════════════
+
+    private fun updateFeaturePoints(frame: Frame) {
+        // At most ~10 updates a second (as before).
+        if (frame.fps(lastPointCloudFrame) >= 10) return
+        val cloud = runCatching { frame.acquirePointCloud() }.getOrNull() ?: return
+        try {
+            if (cloud.timestamp == lastPointCloudTimestamp) return
+            lastPointCloudFrame = frame
+            lastPointCloudTimestamp = cloud.timestamp
+            clearFeaturePoints(keepRoot = true)
+            val root = pointCloudRoot ?: engine?.let { Node(engine = it) }?.also {
+                pointCloudRoot = it
+                addTopNode(it)
+            } ?: return
+            val points = cloud.points
+            val count = (cloud.ids?.limit() ?: 0).coerceAtMost(MAX_POINTS)
+            for (index in 0 until count) {
+                val i = index * 4
+                val instance = nextPointCloudInstance() ?: break
+                val pointNode = PointCloudNode(instance, index, points[i + 3]).apply {
+                    position = Position(points[i], points[i + 1], points[i + 2])
+                }
+                pointCloudNodes += pointNode
+                root.addChildNode(pointNode)
+            }
+        } finally {
+            cloud.release()
+        }
+    }
+
+    private fun nextPointCloudInstance(): ModelInstance? {
         if (pointCloudModelInstances.isEmpty()) {
-            pointCloudModelInstances =
-                sceneView.modelLoader
-                    .createInstancedModel(
-                        assetFileLocation = "models/point_cloud.glb",
-                        count = 1000,
-                    ).toMutableList()
+            val loader = modelLoader ?: return null
+            pointCloudModelInstances = runCatching {
+                loader.createInstancedModel(assetFileLocation = "models/point_cloud.glb", count = MAX_POINTS)
+                    .toMutableList()
+            }.getOrElse {
+                Log.e(TAG, "Feature point model could not be loaded", it)
+                return null
+            }
         }
         return pointCloudModelInstances.removeLastOrNull()
     }
 
-    private fun addPointCloudNode(
-        id: Int,
-        position: Position,
-        confidence: Float,
-    ) {
-        if (pointCloudNodes.size < 1000) { // Limite max de points
-            getPointCloudModelInstance()?.let { modelInstance ->
-                val pointCloudNode =
-                    PointCloudNode(
-                        modelInstance = modelInstance,
-                        id = id,
-                        confidence = confidence,
-                    ).apply {
-                        this.position = position
-                    }
-                pointCloudNodes += pointCloudNode
-                sceneView.addChildNode(pointCloudNode)
-            }
+    private fun clearFeaturePoints(keepRoot: Boolean = false) {
+        val root = pointCloudRoot
+        pointCloudNodes.forEach { node ->
+            root?.removeChildNode(node)
+            node.destroy() // as before: a point's instance is used once, then a fresh one is taken
+        }
+        pointCloudNodes.clear()
+        if (!keepRoot && root != null) {
+            pointCloudRoot = null
+            removeTopNode(root)
         }
     }
 
-    private fun removePointCloudNode(pointCloudNode: PointCloudNode) {
-        pointCloudNodes -= pointCloudNode
-        sceneView.removeChildNode(pointCloudNode)
-        pointCloudNode.destroy()
-    }
-
-    private fun makeWorldOriginNode(context: Context): Node {
+    private fun makeWorldOriginNode(engine: Engine, materialLoader: MaterialLoader): Node {
         val axisSize = 0.1f
         val axisRadius = 0.005f
-        
-        // Utilisation de l'engine de sceneView
-        val engine = sceneView.engine
-        val materialLoader = MaterialLoader(engine, context)
-        
-        // Création du noeud racine
         val rootNode = Node(engine = engine)
-        
-        // Création des cylindres avec leurs matériaux respectifs
-        val xNode = CylinderNode(
+        fun axis(r: Float, g: Float, b: Float) = CylinderNode(
             engine = engine,
             radius = axisRadius,
             height = axisSize,
             materialInstance = materialLoader.createColorInstance(
-                color = colorOf(1f, 0f, 0f, 1f),
+                color = colorOf(r, g, b, 1f),
                 metallic = 0.0f,
-                roughness = 0.4f
-            )
+                roughness = 0.4f,
+            ),
         )
-        
-        val yNode = CylinderNode(
-            engine = engine,
-            radius = axisRadius,
-            height = axisSize,
-            materialInstance = materialLoader.createColorInstance(
-                color = colorOf(0f, 1f, 0f, 1f),
-                metallic = 0.0f,
-                roughness = 0.4f
-            )
-        )
-        
-        val zNode = CylinderNode(
-            engine = engine,
-            radius = axisRadius,
-            height = axisSize,
-            materialInstance = materialLoader.createColorInstance(
-                color = colorOf(0f, 0f, 1f, 1f),
-                metallic = 0.0f,
-                roughness = 0.4f
-            )
-        )
-
+        val xNode = axis(1f, 0f, 0f).apply {
+            position = Position(axisSize / 2, 0f, 0f)
+            rotation = Rotation(0f, 0f, 90f)
+        }
+        val yNode = axis(0f, 1f, 0f).apply { position = Position(0f, axisSize / 2, 0f) }
+        val zNode = axis(0f, 0f, 1f).apply {
+            position = Position(0f, 0f, axisSize / 2)
+            rotation = Rotation(90f, 0f, 0f)
+        }
         rootNode.addChildNode(xNode)
         rootNode.addChildNode(yNode)
         rootNode.addChildNode(zNode)
-
-        // Positionnement des axes
-        xNode.position = Position(axisSize / 2, 0f, 0f)
-        xNode.rotation = Rotation(0f, 0f, 90f)  // Rotation autour de l'axe Z
-
-        yNode.position = Position(0f, axisSize / 2, 0f)
-        // Pas besoin de rotation pour l'axe Y car il est déjà orienté correctement
-
-        zNode.position = Position(0f, 0f, axisSize / 2)
-        zNode.rotation = Rotation(90f, 0f, 0f)  // Rotation autour de l'axe X
-
         return rootNode
     }
 
     private fun handleShowWorldOrigin(show: Boolean) {
         if (show) {
-            // Création du nouveau node seulement si nécessaire
-            if (worldOriginNode == null) {
-                worldOriginNode = makeWorldOriginNode(viewContext)
-            }
-            // Utilisation du safe call operator
-            worldOriginNode?.let { node ->
-                sceneView.addChildNode(node)
+            if (worldOriginNode != null) return
+            mainScope.launch {
+                if (!awaitEngine()) return@launch
+                val engine = engine ?: return@launch
+                val materialLoader = materialLoader ?: return@launch
+                if (worldOriginNode == null) {
+                    worldOriginNode = makeWorldOriginNode(engine, materialLoader).also { addTopNode(it) }
+                }
             }
         } else {
-            // Utilisation du safe call operator
-            worldOriginNode?.let { node ->
-                sceneView.removeChildNode(node)
-            }
-            // Optionnel : remettre à null après suppression
+            worldOriginNode?.let { removeTopNode(it) }
             worldOriginNode = null
         }
     }
 
-    
+    // ═════════════════════════════════════════════════════════════════════════
+    // Helpers and teardown
+    // ═════════════════════════════════════════════════════════════════════════
+
+    private fun notifyError(error: String) {
+        mainScope.launch { sessionChannel.invokeMethod("onError", listOf(error)) }
+    }
+
+    override fun getView(): View = rootLayout
+
+    override fun dispose() {
+        if (disposed) return
+        disposed = true
+        Log.i(TAG, "dispose")
+        cameraPermission.cancel(onPermission)
+        sessionChannel.setMethodCallHandler(null)
+        objectChannel.setMethodCallHandler(null)
+        anchorChannel.setMethodCallHandler(null)
+        mainScope.cancel()
+        nodesMap.clear()
+        anchorNodesMap.clear()
+        pointCloudNodes.clear()
+        pointCloudModelInstances.clear()
+        // Disposing the composition destroys the scene nodes, the ARCore session and the
+        // Filament engine in SceneView's own order; then the owners are released.
+        composeView.disposeComposition()
+        topNodes.clear()
+        rootLayout.removeAllViews()
+        owners.destroy()
+    }
+
+    private companion object {
+        const val READY_TIMEOUT_MS = 20_000L
+        const val MAX_POINTS = 1000
+        const val PLANE_MATERIAL_NAME = "AR Core Plane Material"
+        const val PLANE_TEXTURE_PARAM = "texture"
+    }
 }

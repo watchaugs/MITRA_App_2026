@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════
 
 buildscript {
-    ext.kotlin_version = '2.2.20'
+    ext.kotlin_version = '2.3.21'
     repositories {
         google()
         mavenCentral()
@@ -12,6 +12,8 @@ buildscript {
     dependencies {
         classpath "com.android.tools.build:gradle:8.7.3"
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+        // SceneView 4 (AR) is Jetpack Compose: load the Compose compiler with Kotlin.
+        classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlin_version"
         // Google services plugin for Firebase
         classpath "com.google.gms:google-services:4.4.1"
     }
