@@ -327,8 +327,16 @@ class GeofenceAPI {
 
   // State + district from MITRA's own server (replaces OpenStreetMap
   // Nominatim). The server does not store the point.
-  static Future<Response> locate(double lat, double lng) =>
-      api.post('/api/geofence/locate', data: {'lat': _r(lat), 'lng': _r(lng)});
+  // acc = the phone's own accuracy estimate in metres (rounded up to 100 m),
+  // so the server can tell when the point is too close to a district border
+  // to be sure. Neither value is stored.
+  static Future<Response> locate(double lat, double lng, {double? accuracyM}) =>
+      api.post('/api/geofence/locate', data: {
+        'lat': _r(lat),
+        'lng': _r(lng),
+        if (accuracyM != null && accuracyM.isFinite && accuracyM > 0)
+          'acc': ((accuracyM / 100).ceil() * 100).clamp(100, 5000),
+      });
 
   // The home state's active geofence boundaries + offline grace days, for
   // the on-phone location check (territory_service.dart). No location sent.

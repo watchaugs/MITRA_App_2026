@@ -112,6 +112,10 @@ String _safeErrorMessage(Object error) {
   if (msg.contains('GEOCODE_INCOMPLETE')) {
     return 'Please choose your district to continue.';
   }
+  if (msg.contains('DISTRICT_LOCKED')) {
+    return 'Your district is already registered. '
+        'Only MITRA staff can change it — please ask your teacher.';
+  }
   if (msg.contains('GEOCODE_EMPTY')) {
     return 'Location detected but address lookup failed. '
         'Please check your internet connection and try again.';
@@ -143,6 +147,15 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
   String _state = '';
   String? _error;
 
+  // How the district was found — saved with it so the dashboard can tell
+  // automatic results from the student's choice near a border:
+  //   auto   = one district, found from the official boundaries
+  //   border = near a border; the student picked from the 2–3 nearby ones
+  //   list   = no boundary for this point; picked from the full LGD list
+  String? _districtLgd;
+  String _districtCheck = '';
+  List<String> _districtChoices = const [];
+
   /// Incremented on every action start. Callbacks check if their id still
   /// matches — if not, the user tapped something else or navigated away,
   /// and the stale result is discarded.
@@ -169,6 +182,9 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
       _error = null;
       _district = '';
       _state = '';
+      _districtLgd = null;
+      _districtCheck = '';
+      _districtChoices = const [];
     });
 
     try {
@@ -219,33 +235,74 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
       final locRes = await GeofenceAPI.locate(
         position.latitude,
         position.longitude,
+        accuracyM: position.accuracy,
       ).timeout(_kGeocodeTimeout);
       final loc = locRes.data is Map ? locRes.data as Map : const {};
-      final state =
+      var state =
           _canonicalIndianState(_sanitiseGeoField(loc['state'] as String?));
       if (state == null) {
         throw const _LocException('GEOCODE_EMPTY');
       }
 
-      // District: from the server if it has district boundaries, otherwise
-      // the student picks it from the official (LGD) list.
+      // District, from the official boundaries on MITRA's server:
+      //  • certain → used as is, nothing to choose;
+      //  • near a border → the student picks from ONLY the 2–3 districts
+      //    the reading could belong to;
+      //  • no boundary for this point → the official (LGD) list (fallback).
       var district = _sanitiseGeoField(loc['district'] as String?);
-      if (district == null) {
+      String? lgd = _sanitiseGeoField(loc['lgd_code']?.toString());
+      var check = '${loc['district_check'] ?? ''}';
+      final options = <_DistrictOption>[];
+      for (final c in (loc['candidates'] is List
+          ? loc['candidates'] as List
+          : const [])) {
+        if (c is! Map) continue;
+        final d = _sanitiseGeoField(c['district'] as String?);
+        if (d == null) continue;
+        options.add(_DistrictOption(
+          district: d,
+          state:
+              _canonicalIndianState(_sanitiseGeoField(c['state'] as String?)) ??
+                  state,
+          lgd: _sanitiseGeoField(c['lgd_code']?.toString()),
+        ));
+      }
+      var choices = <String>[];
+      if (check == 'border' && options.length > 1) {
+        if (opId != _detectOpId || !mounted) return;
+        final picked = await _pickNearbyDistrict(options);
+        if (picked == null) throw const _LocException('GEOCODE_INCOMPLETE');
+        district = picked.district;
+        state = picked.state;
+        lgd = picked.lgd;
+        choices = options.map((o) => o.district).toList();
+      } else if (district == null) {
         if (opId != _detectOpId || !mounted) return;
         district = _sanitiseGeoField(await _pickDistrict(state));
+        check = 'list';
+        lgd = null;
+      } else {
+        check = 'auto';
       }
       if (district == null) {
         throw const _LocException('GEOCODE_INCOMPLETE');
       }
-      // Non-null copy: Dart won't promote a reassigned `var` inside a closure.
+      // Non-null copies: Dart won't promote a reassigned `var` in a closure.
       final pickedDistrict = district;
+      final pickedState = state;
+      final pickedLgd = lgd;
+      final pickedCheck = check;
+      final pickedChoices = choices;
 
       // 5. Stale check — user may have navigated away
       if (opId != _detectOpId || !mounted) return;
 
       setState(() {
         _district = pickedDistrict;
-        _state = state;
+        _state = pickedState;
+        _districtLgd = pickedLgd;
+        _districtCheck = pickedCheck;
+        _districtChoices = pickedChoices;
         _lastDetectedAt = DateTime.now();
       });
     } on TimeoutException {
@@ -263,6 +320,47 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
         setState(() => _detecting = false);
       }
     }
+  }
+
+  /// Near a district border: only the 2–3 districts the reading could be in.
+  /// Not the full list, so a wrong far-away district can't be chosen.
+  Future<_DistrictOption?> _pickNearbyDistrict(List<_DistrictOption> options) {
+    final multiState = options.map((o) => o.state).toSet().length > 1;
+    return showModalBottomSheet<_DistrictOption>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+              child: Text(
+                ref.trNow('auth_near_district_border',
+                    'You are near a district border'),
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                ref.trNow('auth_choose_your_district_nearby',
+                    'Which of these is your district?'),
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+            for (final o in options)
+              ListTile(
+                title: Text(o.district),
+                subtitle: multiState ? Text(o.state) : null,
+                onTap: () => Navigator.of(ctx).pop(o),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
   }
 
   /// District picker, used when the server has no district boundary for the
@@ -331,16 +429,35 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
         throw const _LocException('NO_USER');
       }
 
+      // The district is set once, then locked (Firestore rules); only MITRA
+      // staff can change it. A second registration on a new phone may only
+      // confirm the same district.
+      final already = (user.assignedDistrict ?? '').trim();
+      if (already.isNotEmpty && already != _district) {
+        throw const _LocException('DISTRICT_LOCKED');
+      }
+      final update = <String, Object?>{
+        'assigned_state': _state,
+        // Stage 2: the state's code next to its name ("GJ").
+        'assigned_state_code': indiaStateCode(_state),
+      };
+      if (already.isEmpty) {
+        update.addAll({
+          'assigned_district': _district,
+          'district_lgd_code': _districtLgd,
+          'district_check': _districtCheck, // auto | border | list
+          if (_districtChoices.isNotEmpty)
+            'district_candidates': _districtChoices,
+          'district_set_at': FieldValue.serverTimestamp(),
+        });
+      }
+
       // Firestore update — timeout guarded
       await FirebaseFirestore.instance
           .collection('app_users')
           .doc(user.id)
-          .update({
-        'assigned_state': _state,
-        // Stage 2: the state's code next to its name ("GJ").
-        'assigned_state_code': indiaStateCode(_state),
-        'assigned_district': _district,
-      }).timeout(_kFirestoreTimeout);
+          .update(update)
+          .timeout(_kFirestoreTimeout);
 
       // The reading that found this state counts as the first home check,
       // so lessons open without asking for location again right away.
@@ -352,7 +469,7 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
 
       // Update local auth state
       ref.read(authProvider.notifier).updateUser(
-            user.copyWith(assignedState: _state),
+            user.copyWith(assignedState: _state, assignedDistrict: _district),
           );
 
       // Mark onboarding complete only AFTER successful write
@@ -774,6 +891,17 @@ class _ConfirmButton extends ConsumerWidget {
 // ════════════════════════════════════════════════════════════
 // Internal exception — never leaves this file raw
 // ════════════════════════════════════════════════════════════
+
+class _DistrictOption {
+  final String district;
+  final String state;
+  final String? lgd;
+  const _DistrictOption({
+    required this.district,
+    required this.state,
+    this.lgd,
+  });
+}
 
 class _LocException implements Exception {
   final String message;
