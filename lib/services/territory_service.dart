@@ -78,7 +78,14 @@ class TerritoryGate {
 
   /// MITRA API paths that stay open when locked: sign-in, consent (DPDP
   /// rights), and the territory check itself.
-  static const _openPaths = ['/api/auth/', '/api/consent/', '/api/geofence/'];
+  // '/api/locations/' = the official State/district lists (public reference
+  // data, no student data) — needed by the district picker during registration.
+  static const _openPaths = [
+    '/api/auth/',
+    '/api/consent/',
+    '/api/geofence/',
+    '/api/locations/'
+  ];
 
   static bool apiAllowed(String path) {
     if (syncAllowed) return true;

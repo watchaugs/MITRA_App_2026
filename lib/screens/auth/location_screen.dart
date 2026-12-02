@@ -105,7 +105,14 @@ String _safeErrorMessage(Object error) {
   if (msg.contains('TIMEOUT')) {
     return 'Location detection timed out. Please try again.';
   }
-  if (msg.contains('GEOCODE_EMPTY') || msg.contains('GEOCODE_INCOMPLETE')) {
+  if (msg.contains('DISTRICT_LIST_FAILED')) {
+    return 'Could not load the district list. '
+        'Please check your internet connection and try again.';
+  }
+  if (msg.contains('GEOCODE_INCOMPLETE')) {
+    return 'Please choose your district to continue.';
+  }
+  if (msg.contains('GEOCODE_EMPTY')) {
     return 'Location detected but address lookup failed. '
         'Please check your internet connection and try again.';
   }
@@ -272,7 +279,8 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
           .toList()
         ..sort();
     } catch (_) {/* empty list → GEOCODE_INCOMPLETE */}
-    if (names.isEmpty || !mounted) return null;
+    if (!mounted) return null;
+    if (names.isEmpty) throw const _LocException('DISTRICT_LIST_FAILED');
     return showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
