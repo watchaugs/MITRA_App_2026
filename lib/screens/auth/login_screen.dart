@@ -15,6 +15,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smart_auth/smart_auth.dart';
 
 import '../../constants/colors.dart';
 import '../../stores/auth_store.dart';
@@ -54,6 +55,94 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   int _resendTimer = 0;
   Timer? _timer;
   String _verificationId = '';
+  // Firebase's resend token: a resend reuses the same verification instead of
+  // starting a new one (fewer "too many requests" blocks).
+  int? _resendToken;
+  // One-line progress note under the button ("Checking this phone…").
+  String? _status;
+  bool _readingSms = false;
+
+  /// A clear message for each Firebase phone-auth error, so a tester can say
+  /// exactly what went wrong. The code is shown too, for support.
+  String _phoneAuthError(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'too-many-requests':
+        return ref.trNow('auth_err_too_many',
+            'Too many OTP requests from this phone. Please wait a while and try again.');
+      case 'quota-exceeded':
+        return ref.trNow('auth_err_quota',
+            'The OTP service is busy right now. Please try again later.');
+      case 'invalid-phone-number':
+        return ref.trNow('auth_err_invalid_number',
+            'This mobile number is not valid. Please check it.');
+      case 'network-request-failed':
+        return ref.trNow('auth_err_network',
+            'No internet connection. Please connect and try again.');
+      case 'captcha-check-failed':
+      case 'web-context-cancelled':
+        return ref.trNow('auth_err_check_cancelled',
+            'The security check was not completed. Please try again.');
+      case 'app-not-authorized':
+      case 'invalid-app-credential':
+      case 'missing-client-identifier':
+        return ref.trNow('auth_err_app_check',
+            'This copy of MITRA could not be verified. Please install the latest version.');
+      case 'operation-not-allowed':
+        return ref.trNow('auth_err_not_allowed',
+            'OTP by SMS is not available for this number right now.');
+      default:
+        return '${e.message ?? ref.trNow('auth_unknown_error', 'Unknown error')} (${e.code})';
+    }
+  }
+
+  /// Puts a 6-digit code into the boxes and signs in with it.
+  void _fillOtp(String code) {
+    final digits = code.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length != 6) return;
+    for (var i = 0; i < 6; i++) {
+      _otpCtrls[i].text = digits[i];
+    }
+    FocusScope.of(context).unfocus();
+    _verifyOTP();
+  }
+
+  /// "Get OTP from SMS": Android asks the student once, "Allow MITRA to read
+  /// this message?" (SMS User Consent API). No SMS permission is needed and
+  /// only that one message is shared. Waits up to 5 minutes for it to arrive.
+  Future<void> _readOtpFromSms() async {
+    if (_readingSms || _loading) return;
+    setState(() {
+      _readingSms = true;
+      _status = ref.trNow('auth_waiting_for_sms',
+          'Waiting for the OTP message… tap "Allow" when Android asks.');
+    });
+    try {
+      final res =
+          await SmartAuth.instance.getSmsWithUserConsentApi(matcher: r'\d{6}');
+      if (!mounted) return;
+      String? code;
+      if (res.hasData) {
+        code = res.requireData.code ??
+            RegExp(r'\b\d{6}\b').firstMatch(res.requireData.sms)?.group(0);
+      }
+      if (code != null) {
+        setState(() => _status = null);
+        _fillOtp(code);
+      } else {
+        setState(() => _status = res.isCanceled
+            ? null
+            : ref.trNow('auth_could_not_read_sms',
+                'Could not read the OTP from the message. Please type it.'));
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _status = ref.trNow('auth_could_not_read_sms',
+            'Could not read the OTP from the message. Please type it.'));
+      }
+    } finally {
+      if (mounted) setState(() => _readingSms = false);
+    }
+  }
 
   // Countdown ticker
   void _startResendTimer() {
@@ -73,7 +162,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   // ☁️ REAL FIREBASE CLOUD AUTHENTICATION
   // ═══════════════════════════════════════════════════════
 
-  Future<void> _sendOTP() async {
+  Future<void> _sendOTP({bool resend = false}) async {
     final phone = _phoneCtrl.text.trim();
     if (phone.length != 10 || !RegExp(r'^[0-9]{10}$').hasMatch(phone)) {
       _showError(
@@ -83,7 +172,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      // Before the SMS, Firebase checks this is the real MITRA app. On copies not
+      // installed from Play, that check briefly opens a browser page.
+      _status = ref.trNow('auth_checking_phone',
+          'Checking this phone… a security page may open for a few seconds.');
+    });
 
     try {
       // Production: real app verification (Play Integrity / reCAPTCHA) stays ON.
@@ -91,24 +186,62 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       //  must never ship, or real OTP verification is bypassed.)
       await FirebaseAuth.instance.verifyPhoneNumber(
         phoneNumber: '+91$phone',
+        // Android reads the OTP SMS by itself for this long (default was 30 s,
+        // so a slow SMS had to be typed by hand).
+        timeout: const Duration(seconds: 120),
+        forceResendingToken: resend ? _resendToken : null,
         verificationCompleted: (PhoneAuthCredential credential) async {
-          final userCred =
-              await FirebaseAuth.instance.signInWithCredential(credential);
-          await _saveUserAndNavigate(userCred.user!);
+          // Android read the SMS itself: show the code, then sign in.
+          SmartAuth.instance.removeUserConsentApiListener();
+          final sms = credential.smsCode;
+          if (mounted && sms != null && sms.length == 6) {
+            for (var i = 0; i < 6; i++) {
+              _otpCtrls[i].text = sms[i];
+            }
+          }
+          if (mounted) {
+            setState(() {
+              _loading = true;
+              _status = ref.trNow(
+                  'auth_otp_read_signing_in', 'OTP received — signing you in…');
+            });
+          }
+          try {
+            final userCred =
+                await FirebaseAuth.instance.signInWithCredential(credential);
+            await _saveUserAndNavigate(userCred.user!);
+          } catch (_) {
+            if (!mounted) return;
+            setState(() {
+              _loading = false;
+              _status = null;
+            });
+          }
         },
         verificationFailed: (FirebaseAuthException e) {
           if (!mounted) return;
-          setState(() => _loading = false);
+          setState(() {
+            _loading = false;
+            _status = null;
+          });
           _showError(
               ref.trNow('auth_verification_failed', 'Verification Failed'),
-              e.message ?? ref.trNow('auth_unknown_error', 'Unknown error'));
+              _phoneAuthError(e));
         },
         codeSent: (String verificationId, int? resendToken) {
           if (!mounted) return;
           setState(() {
             _verificationId = verificationId;
+            _resendToken = resendToken ?? _resendToken;
             _loading = false;
             _step = _LoginStep.otp;
+            _status = ref.trNow('auth_otp_on_its_way',
+                'OTP sent. It usually arrives within a minute.');
+            if (resend) {
+              for (final c in _otpCtrls) {
+                c.clear();
+              }
+            }
           });
           _startResendTimer();
           Future.delayed(const Duration(milliseconds: 300),
@@ -119,11 +252,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         },
       );
     } catch (e) {
-      setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _status = null;
+      });
       _showError(
           ref.trNow('auth_error', 'Error'),
-          ref.trNow('auth_failed_to_trigger_sms_please_try',
-              'Failed to trigger SMS. Please try again.'));
+          e is FirebaseAuthException
+              ? _phoneAuthError(e)
+              : ref.trNow('auth_failed_to_trigger_sms_please_try',
+                  'Failed to trigger SMS. Please try again.'));
     }
   }
 
@@ -385,6 +524,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    if (_readingSms) SmartAuth.instance.removeUserConsentApiListener();
     _phoneCtrl.dispose();
     for (final c in _otpCtrls) {
       c.dispose();
@@ -621,8 +761,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               'Send OTP →'), // Generalized for future SMS integration
           loading: _loading,
           color: activeHighlight,
-          onTap: _sendOTP,
+          onTap: () => _sendOTP(),
         ),
+        if (_status != null && _step == _LoginStep.phone)
+          Padding(
+            padding: const EdgeInsets.only(top: MitraSpacing.sm),
+            child: Text(_status!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    fontFamily: 'Mukta',
+                    fontSize: 12,
+                    color: MitraColors.textSecondary)),
+          ),
 
         // F12: Google Sign-In only for teachers / staff. Students sign in
         // with the OTP on their parent's phone (Google accounts of children
@@ -712,7 +862,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         focusNode: _otpFocuses[i],
                         textAlign: TextAlign.center,
                         keyboardType: TextInputType.number,
-                        maxLength: 1,
+                        // First box takes a whole pasted / autofilled code.
+                        maxLength: i == 0 ? 6 : 1,
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly
                         ],
@@ -736,7 +887,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           filled: true,
                           fillColor: MitraColors.bgCard,
                         ),
+                        // The keyboard can offer the OTP from the SMS (Gboard
+                        // "paste code" chip); it lands in the first box.
+                        autofillHints:
+                            i == 0 ? const [AutofillHints.oneTimeCode] : null,
                         onChanged: (val) {
+                          if (i == 0 && val.length > 1) {
+                            if (val.length == 6) {
+                              _fillOtp(val);
+                              return;
+                            }
+                            _otpCtrls[0].text = val.substring(0, 1);
+                          }
                           if (val.isNotEmpty && i < 5) {
                             _otpFocuses[i + 1].requestFocus();
                           }
@@ -750,11 +912,43 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
         const SizedBox(height: MitraSpacing.lg),
 
+        // Reads the OTP from the SMS (after one "Allow" tap) and fills it in.
+        Center(
+          child: OutlinedButton.icon(
+            onPressed: (_readingSms || _loading) ? null : _readOtpFromSms,
+            icon: _readingSms
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.sms_outlined, size: 18),
+            label: Text(
+              context.tr(ref, 'auth_get_otp_from_sms', 'Get OTP from SMS'),
+              style: const TextStyle(fontFamily: 'Mukta', fontSize: 14),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: MitraColors.sky,
+              side: BorderSide(color: MitraColors.sky.withValues(alpha: 0.6)),
+            ),
+          ),
+        ),
+        const SizedBox(height: MitraSpacing.md),
+
         _GradientButton(
             label: context.tr(ref, 'auth_verify_login', 'Verify & Login →'),
             loading: _loading,
             onTap: _verifyOTP),
         const SizedBox(height: MitraSpacing.sm),
+        if (_status != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: MitraSpacing.sm),
+            child: Text(_status!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    fontFamily: 'Mukta',
+                    fontSize: 12,
+                    color: MitraColors.textSecondary)),
+          ),
 
         Center(
           child: _resendTimer > 0
@@ -768,22 +962,39 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       fontFamily: 'Mukta',
                       fontSize: 12,
                       color: MitraColors.textMuted))
-              : TextButton(
-                  onPressed: () {
-                    setState(() {
-                      _step = _LoginStep.phone;
-                      for (final c in _otpCtrls) {
-                        c.clear();
-                      }
-                    });
-                  },
-                  child: Text(
-                      context.tr(ref, 'auth_change_number_resend_otp',
-                          '← Change Number / Resend OTP'),
-                      style: TextStyle(
-                          fontFamily: 'Mukta',
-                          fontSize: 13,
-                          color: MitraColors.sky)),
+              : Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    // Same number: resend with Firebase's resend token.
+                    TextButton(
+                      onPressed: _loading ? null : () => _sendOTP(resend: true),
+                      child: Text(
+                          context.tr(ref, 'auth_resend_otp', 'Resend OTP'),
+                          style: TextStyle(
+                              fontFamily: 'Mukta',
+                              fontSize: 13,
+                              color: MitraColors.sky)),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        setState(() {
+                          _step = _LoginStep.phone;
+                          _resendToken = null;
+                          _status = null;
+                          for (final c in _otpCtrls) {
+                            c.clear();
+                          }
+                        });
+                      },
+                      child: Text(
+                          context.tr(
+                              ref, 'auth_change_number', '← Change Number'),
+                          style: TextStyle(
+                              fontFamily: 'Mukta',
+                              fontSize: 13,
+                              color: MitraColors.sky)),
+                    ),
+                  ],
                 ),
         ),
       ];

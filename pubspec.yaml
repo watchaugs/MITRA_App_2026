@@ -117,6 +117,7 @@ dependencies:
   workmanager: ^0.6.0
   webview_flutter: ^4.9.0
   webview_flutter_android: ^3.16.9
+  smart_auth: 4.0.1
 
 
 dev_dependencies:

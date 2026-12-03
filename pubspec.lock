@@ -1385,6 +1385,14 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  smart_auth:
+    dependency: "direct main"
+    description:
+      name: smart_auth
+      sha256: "6332eec5f1093213b7c4d4c320a50e7873a6d6fc22abeaf39562651e957944e8"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.0.1"
   source_gen:
     dependency: transitive
     description:
