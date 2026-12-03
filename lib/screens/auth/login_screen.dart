@@ -17,6 +17,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_auth/smart_auth.dart';
+import 'package:android_intent_plus/android_intent.dart';
 
 import '../../constants/colors.dart';
 import '../../stores/auth_store.dart';
@@ -44,7 +45,8 @@ class LoginScreen extends ConsumerStatefulWidget {
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends ConsumerState<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen>
+    with WidgetsBindingObserver {
   final _storage = const FlutterSecureStorage();
   final _phoneCtrl = TextEditingController();
   final _otpCtrls = List.generate(6, (_) => TextEditingController());
@@ -62,6 +64,35 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   // One-line progress note under the button ("Checking this phone…").
   String? _status;
   bool _readingSms = false;
+  // Set when the circle opened the SMS app; on return, paste a copied OTP.
+  bool _openedSmsApp = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _openedSmsApp) {
+      // Android lets an app read the clipboard only once its window has focus.
+      Future.delayed(const Duration(milliseconds: 600), _pasteOtpFromClipboard);
+    }
+  }
+
+  /// Back from the SMS app: if a 6-digit code was copied, fill it in.
+  Future<void> _pasteOtpFromClipboard() async {
+    if (!mounted || !_openedSmsApp) return;
+    _openedSmsApp = false;
+    if (_step != _LoginStep.otp || _loading) return;
+    try {
+      final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+      if (text == null || text.length > 300) return;
+      final code = RegExp(r'(?<!\d)\d{6}(?!\d)').firstMatch(text)?.group(0);
+      if (code != null && mounted) _fillOtp(code);
+    } catch (_) {/* clipboard not readable: student types the code */}
+  }
 
   /// A clear message for each Firebase phone-auth error, so a tester can say
   /// exactly what went wrong. The code is shown too, for support.
@@ -104,19 +135,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _otpCtrls[i].text = digits[i];
     }
     FocusScope.of(context).unfocus();
-    _verifyOTP();
+    // The SMS can land a moment before Firebase's codeSent: then the boxes
+    // are filled and the student taps Verify.
+    if (_verificationId.isNotEmpty) _verifyOTP();
   }
 
-  /// "Get OTP from SMS": Android asks the student once, "Allow MITRA to read
-  /// this message?" (SMS User Consent API). No SMS permission is needed and
-  /// only that one message is shared. Waits up to 5 minutes for it to arrive.
-  Future<void> _readOtpFromSms() async {
-    if (_readingSms || _loading) return;
-    setState(() {
-      _readingSms = true;
-      _status = ref.trNow('auth_waiting_for_sms',
-          'Waiting for the OTP message… tap "Allow" when Android asks.');
-    });
+  /// Starts at "Send OTP", before the SMS is sent: Android only offers SMS
+  /// that arrive AFTER listening starts. When it lands (Inbox or Spam),
+  /// Android asks "Allow MITRA to read this message?" (SMS User Consent API,
+  /// no SMS permission). Listens up to 5 minutes; a resend reuses it.
+  Future<void> _listenForSms() async {
+    if (_readingSms) return;
+    setState(() => _readingSms = true);
     try {
       final res =
           await SmartAuth.instance.getSmsWithUserConsentApi(matcher: r'\d{6}');
@@ -124,25 +154,43 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       String? code;
       if (res.hasData) {
         code = res.requireData.code ??
-            RegExp(r'\b\d{6}\b').firstMatch(res.requireData.sms)?.group(0);
+            RegExp(r'(?<!\d)\d{6}(?!\d)')
+                .firstMatch(res.requireData.sms)
+                ?.group(0);
       }
       if (code != null) {
         setState(() => _status = null);
         _fillOtp(code);
-      } else {
-        setState(() => _status = res.isCanceled
-            ? null
-            : ref.trNow('auth_could_not_read_sms',
-                'Could not read the OTP from the message. Please type it.'));
+      } else if (!res.isCanceled && _step == _LoginStep.otp) {
+        setState(() => _status = ref.trNow('auth_open_sms_hint',
+            'Tap the circle, open the OTP message (check Spam too), copy the code and come back.'));
       }
     } catch (_) {
-      if (mounted) {
-        setState(() => _status = ref.trNow('auth_could_not_read_sms',
-            'Could not read the OTP from the message. Please type it.'));
-      }
+      // The circle still works: open the SMS app and copy the code.
     } finally {
       if (mounted) setState(() => _readingSms = false);
     }
+  }
+
+  /// The circle: opens the phone's SMS app so the student can find the OTP
+  /// (Inbox or Spam) and copy it. Coming back pastes it in.
+  Future<void> _openSmsApp() async {
+    const intent = AndroidIntent(
+      action: 'android.intent.action.MAIN',
+      category: 'android.intent.category.APP_MESSAGING',
+    );
+    try {
+      if (await intent.canResolveActivity() ?? false) {
+        _openedSmsApp = true;
+        await intent.launch();
+        return;
+      }
+    } catch (_) {
+      _openedSmsApp = false;
+    }
+    if (!mounted) return;
+    setState(() => _status = ref.trNow('auth_open_sms_manually',
+        'Open your SMS app, find the OTP (check Spam too), copy it and come back.'));
   }
 
   // Countdown ticker
@@ -180,6 +228,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _status = ref.trNow('auth_checking_phone',
           'Checking this phone… a security page may open for a few seconds.');
     });
+
+    // Listen BEFORE the SMS is sent (see _listenForSms).
+    unawaited(_listenForSms());
 
     try {
       // Production: real app verification (Play Integrity / reCAPTCHA) stays ON.
@@ -221,6 +272,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           }
         },
         verificationFailed: (FirebaseAuthException e) {
+          SmartAuth.instance.removeUserConsentApiListener();
           if (!mounted) return;
           setState(() {
             _loading = false;
@@ -254,6 +306,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         },
       );
     } catch (e) {
+      SmartAuth.instance.removeUserConsentApiListener();
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -526,6 +579,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     if (_readingSms) SmartAuth.instance.removeUserConsentApiListener();
     _phoneCtrl.dispose();
     for (final c in _otpCtrls) {
@@ -851,8 +905,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
         // Required step: read the OTP from the SMS (works from Spam too).
         Text(
-          context.tr(
-              ref, 'auth_tap_circle_for_otp', 'Tap the circle to get your OTP'),
+          context.tr(ref, 'auth_get_your_otp', 'Get your OTP'),
           textAlign: TextAlign.center,
           style: const TextStyle(
               fontFamily: 'Baloo2',
@@ -863,19 +916,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         const SizedBox(height: MitraSpacing.sm),
         Center(
           child: _SmsReadRing(
-            busy: _readingSms,
+            busy: false,
             enabled: !_loading,
-            onTap: _readOtpFromSms,
-            label:
-                context.tr(ref, 'auth_read_otp_from_sms', 'Read OTP\nfrom SMS'),
+            onTap: _openSmsApp,
+            label: context.tr(
+                ref, 'auth_open_sms_copy_otp', 'Open SMS\n& copy OTP'),
             busyLabel: context.tr(
-                ref, 'auth_waiting_for_sms_short', 'Waiting for\nthe SMS…'),
+                ref, 'auth_open_sms_copy_otp', 'Open SMS\n& copy OTP'),
           ),
         ),
         const SizedBox(height: MitraSpacing.sm),
         Text(
-          context.tr(ref, 'auth_tap_allow_hint',
-              'Then tap "Allow" on the pop-up. Your code fills in even if the SMS is in Spam.'),
+          context.tr(ref, 'auth_allow_or_copy_hint',
+              'When Android asks, tap "Allow" and the code fills in by itself.\nNo pop-up? Tap the circle, open the OTP message (look in Spam too), copy the code and come back.'),
           textAlign: TextAlign.center,
           style: const TextStyle(
               fontFamily: 'Mukta',
@@ -992,6 +1045,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     TextButton(
                       onPressed: () {
+                        SmartAuth.instance.removeUserConsentApiListener();
                         setState(() {
                           _step = _LoginStep.phone;
                           _resendToken = null;
