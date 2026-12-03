@@ -34,6 +34,8 @@ import '../../services/telemetry_enums.dart';
 import '../../providers/tr_ext.dart';
 import '../../providers/translation_provider.dart'; // ✨ OTA TRANSLATION ENGINE
 import '../../constants/pref_keys.dart'; // A5: shared key names
+import '../../constants/profile_options.dart';
+import '../../widgets/choice_tiles.dart';
 
 // ── Constants ────────────────────────────────────────────────
 
@@ -91,9 +93,11 @@ const _kAvatars = [
   '👩‍🎤',
 ];
 
-const _kGenders = ['Male', 'Female', 'Other'];
+// Shared with Edit Profile: lib/constants/profile_options.dart.
+// A profile saved with the old "Other" owner is asked to choose again.
+const _kGenders = kGenders;
 
-const _kMobileOwners = ['Mother', 'Father', 'Self', 'Other'];
+const _kMobileOwners = kMobileOwners;
 
 const _kClasses = [
   'Class 1',
@@ -152,7 +156,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   void initState() {
     super.initState();
     final existingUser = ref.read(currentUserProvider);
-    _nameCtrl = TextEditingController(text: existingUser?.fullName ?? '');
+    // "Student" is a placeholder the app saves when no name exists yet:
+    // start empty so the grey "Full Name" hint shows instead.
+    _nameCtrl =
+        TextEditingController(text: realNameOrEmpty(existingUser?.fullName));
     // Language is chosen earlier in the location-aware LanguageScreen; carry that
     // choice through so this save doesn't overwrite it with a default.
     final existingLang = existingUser?.languagePreference ?? '';
@@ -575,7 +582,7 @@ class _ProfileStep extends ConsumerWidget {
               .toList(),
         ),
         const SizedBox(height: MitraSpacing.lg),
-        Text(context.tr(ref, 'auth_your_name', 'Your Name'),
+        Text(context.tr(ref, 'auth_student_full_name', "Student's Full Name"),
             style: TextStyle(
               fontFamily: 'Mukta',
               fontWeight: FontWeight.w600,
@@ -589,7 +596,7 @@ class _ProfileStep extends ConsumerWidget {
           maxLength: _kMaxNameLength,
           style: const TextStyle(fontFamily: 'Mukta', color: Colors.white),
           decoration: InputDecoration(
-            hintText: context.tr(ref, 'auth_full_name', 'Full name'),
+            hintText: context.tr(ref, 'auth_full_name', 'Full Name'),
             hintStyle: const TextStyle(color: Colors.white54),
             counterStyle: const TextStyle(color: Colors.white38, fontSize: 11),
             filled: true,
@@ -612,20 +619,35 @@ class _ProfileStep extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: MitraSpacing.lg),
-        _LabeledDropdown(
-          label: context.tr(ref, 'auth_gender', 'Gender'),
-          hint: context.tr(ref, 'auth_select_gender', 'Select gender'),
-          value: selectedGender,
-          options: _kGenders,
-          onChanged: onGenderSelect,
+        _TilesLabel(context.tr(ref, 'auth_gender', 'Gender')),
+        const SizedBox(height: 10),
+        ChoiceTiles(
+          items: [
+            for (final g in _kGenders)
+              ChoiceTileItem(
+                value: g,
+                emoji: kGenderEmoji[g] ?? '🙂',
+                label: context.trText(ref, g),
+              ),
+          ],
+          selected: selectedGender,
+          onSelect: onGenderSelect,
         ),
         const SizedBox(height: MitraSpacing.lg),
-        _LabeledDropdown(
-          label: context.tr(ref, 'auth_mobile_belongs_to', 'Mobile belongs to'),
-          hint: context.tr(ref, 'auth_select_relation', 'Select relation'),
-          value: selectedMobileOwner,
-          options: _kMobileOwners,
-          onChanged: onMobileOwnerSelect,
+        _TilesLabel(
+            context.tr(ref, 'auth_mobile_belongs_to', 'Mobile belongs to')),
+        const SizedBox(height: 10),
+        ChoiceTiles(
+          items: [
+            for (final o in _kMobileOwners)
+              ChoiceTileItem(
+                value: o,
+                emoji: kMobileOwnerEmoji[o] ?? '📱',
+                label: context.trText(ref, o),
+              ),
+          ],
+          selected: selectedMobileOwner,
+          onSelect: onMobileOwnerSelect,
         ),
       ],
     );
@@ -633,81 +655,22 @@ class _ProfileStep extends ConsumerWidget {
 }
 
 // ════════════════════════════════════════════════════════════
-// Labeled Dropdown (Gender / Mobile-belongs-to)
+// Label above the Gender / Mobile-belongs-to tiles
 // ════════════════════════════════════════════════════════════
 
-class _LabeledDropdown extends ConsumerWidget {
-  final String label;
-  final String hint;
-  final String value;
-  final List<String> options;
-  final ValueChanged<String> onChanged;
-
-  const _LabeledDropdown({
-    required this.label,
-    required this.hint,
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
+class _TilesLabel extends StatelessWidget {
+  final String text;
+  const _TilesLabel(this.text);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label.toUpperCase(),
-            style: const TextStyle(
-              fontFamily: 'Mukta',
-              fontWeight: FontWeight.w600,
-              fontSize: 12,
-              color: Colors.white70,
-              letterSpacing: 1,
-            )),
-        const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
-          initialValue: value.isEmpty ? null : value,
-          isExpanded: true,
-          dropdownColor: MitraColors.bgCard,
-          icon: const Icon(Icons.keyboard_arrow_down_rounded,
-              color: Colors.white70),
-          style: const TextStyle(fontFamily: 'Mukta', color: Colors.white),
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: const TextStyle(color: Colors.white54),
-            filled: true,
-            fillColor: Colors.white.withValues(alpha: 0.08),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(MitraRadius.sm),
-              borderSide:
-                  BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(MitraRadius.sm),
-              borderSide:
-                  BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(MitraRadius.sm),
-              borderSide:
-                  const BorderSide(color: MitraColors.saffron, width: 1.5),
-            ),
-          ),
-          items: options
-              .map((opt) => DropdownMenuItem<String>(
-                    value: opt,
-                    child: Text(context.trText(ref, opt)),
-                  ))
-              .toList(),
-          onChanged: (val) {
-            if (val != null) onChanged(val);
-          },
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Text(text.toUpperCase(),
+      style: const TextStyle(
+        fontFamily: 'Mukta',
+        fontWeight: FontWeight.w600,
+        fontSize: 12,
+        color: Colors.white70,
+        letterSpacing: 1,
+      ));
 }
 
 class _AvatarTile extends ConsumerWidget {

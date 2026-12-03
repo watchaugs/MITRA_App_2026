@@ -1,7 +1,7 @@
 name: mitra_student
 description: MITRA — AR Learning Platform for Indian Students. Ministry of Education, Govt. of India.
 publish_to: "none"
-version: 1.0.5+6
+version: 1.0.6+7
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -117,7 +117,10 @@ dependencies:
   workmanager: ^0.6.0
   webview_flutter: ^4.9.0
   webview_flutter_android: ^3.16.9
-  smart_auth: 4.0.1
+  # MITRA's copy (packages/smart_auth): holds the SMS pop-up while MITRA is
+  # in the background and posts an "OTP arrived" notice. Native change.
+  smart_auth:
+    path: packages/smart_auth
   android_intent_plus: 5.3.1
 
 

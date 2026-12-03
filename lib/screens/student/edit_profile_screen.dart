@@ -11,6 +11,8 @@ import '../../providers/consent_i18n.dart';
 import '../../widgets/orbit_explorer.dart';
 import '../../services/geo_state_service.dart'; // effectiveStateProvider
 import '../auth/language_screen.dart' show kLangNativeNames, languagesForState;
+import '../../constants/profile_options.dart';
+import '../../widgets/choice_tiles.dart';
 
 const _kFirestoreTimeout = Duration(seconds: 10);
 
@@ -29,8 +31,9 @@ const _kClasses = [
   'Class 11',
   'Class 12',
 ];
-const _kGenders = ['Male', 'Female', 'Other'];
-const _kMobileOwners = ['Mother', 'Father', 'Self', 'Other'];
+// Shared with the setup wizard: lib/constants/profile_options.dart.
+const _kGenders = kGenders;
+const _kMobileOwners = kMobileOwners;
 const _kAvatars = [
   '👨‍🎓',
   '👩‍🎓',
@@ -72,12 +75,15 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   void initState() {
     super.initState();
     final u = ref.read(currentUserProvider);
-    _name = TextEditingController(text: u?.fullName ?? '');
+    _name = TextEditingController(text: realNameOrEmpty(u?.fullName));
     _avatar = u?.avatarEmoji ?? '👨‍🎓';
     // No saved choice → the language on screen now (never a silent Hindi).
     _lang = u?.languagePreference ?? ref.read(translationProvider).langCode;
-    _gender = u?.gender ?? '';
-    _mobileOwner = u?.mobileBelongsTo ?? '';
+    final g = u?.gender ?? '';
+    _gender = _kGenders.contains(g) ? g : '';
+    // An old "Other" (no longer offered) shows no tile selected: choose again.
+    final owner = u?.mobileBelongsTo ?? '';
+    _mobileOwner = _kMobileOwners.contains(owner) ? owner : '';
     _class = u?.classGrade ?? '';
     _loadLockTimestamp();
   }
@@ -136,6 +142,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     // UI language must be one the student's (geofenced) state allows.
     final allowedLangs = languagesForState(ref.read(effectiveStateProvider));
     if (!allowedLangs.contains(_lang)) _lang = allowedLangs.first;
+
+    if (_mobileOwner.isEmpty) {
+      _toast(ref.trNow(
+          'student_choose_phone_owner', 'Please choose whose phone this is.'));
+      return;
+    }
 
     final classChanged = _class != (user.classGrade ?? '');
 
@@ -315,12 +327,15 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 padding: const EdgeInsets.all(MitraSpacing.lg),
                 children: [
                   // Name
-                  _label(context.tr(ref, 'student_name', 'Name'), onSurface),
+                  _label(
+                      context.tr(
+                          ref, 'auth_student_full_name', "Student's Full Name"),
+                      onSurface),
                   TextField(
                     controller: _name,
                     style: TextStyle(color: onSurface),
                     decoration: _boxDeco(
-                        context.tr(ref, 'student_your_name', 'Your name'),
+                        context.tr(ref, 'auth_full_name', 'Full Name'),
                         onSurface),
                   ),
                   const SizedBox(height: 20),
@@ -369,8 +384,19 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
                   // Gender
                   _label(context.tr(ref, 'auth_gender', 'Gender'), onSurface),
-                  _chips(_kGenders, _gender, (v) => setState(() => _gender = v),
-                      onSurface),
+                  ChoiceTiles(
+                    items: [
+                      for (final g in _kGenders)
+                        ChoiceTileItem(
+                          value: g,
+                          emoji: kGenderEmoji[g] ?? '🙂',
+                          label: context.trText(ref, g),
+                        ),
+                    ],
+                    selected: _gender,
+                    onSelect: (v) => setState(() => _gender = v),
+                    textColor: onSurface,
+                  ),
                   const SizedBox(height: 20),
 
                   // Mobile belongs to
@@ -378,8 +404,19 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                       context.tr(
                           ref, 'auth_mobile_belongs_to', 'Mobile belongs to'),
                       onSurface),
-                  _chips(_kMobileOwners, _mobileOwner,
-                      (v) => setState(() => _mobileOwner = v), onSurface),
+                  ChoiceTiles(
+                    items: [
+                      for (final o in _kMobileOwners)
+                        ChoiceTileItem(
+                          value: o,
+                          emoji: kMobileOwnerEmoji[o] ?? '📱',
+                          label: context.trText(ref, o),
+                        ),
+                    ],
+                    selected: _mobileOwner,
+                    onSelect: (v) => setState(() => _mobileOwner = v),
+                    textColor: onSurface,
+                  ),
                   const SizedBox(height: 20),
 
                   // Class (gated)

@@ -1,0 +1,38 @@
+name: smart_auth
+description: Wrapper of Android SMS User Consent API, SMS Retriever API to read one time sms code, get user phone number, OTP, OTC, sms autofill, android autofill
+homepage: https://github.com/Tkko/flutter_smart_auth
+repository: https://github.com/Tkko/flutter_smart_auth
+version: 4.0.1
+topics:
+  - otp
+  - sms-autofill
+  - sms-user-consent-api
+  - sms-retriever-api
+  - smart-lock
+screenshots:
+  - description: "SmartAuth Cover"
+    path: example/smart_auth_cover.png
+funding:
+  - https://ko-fi.com/tornike_dev
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  meta: ^1.16.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  pigeon: 29.0.0
+  
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: dev.tornike.smart_auth
+        pluginClass: SmartAuthPlugin

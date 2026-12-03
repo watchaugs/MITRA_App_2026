@@ -1,0 +1,36 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    missing_required_param: warning
+    missing_return: warning
+    todo: ignore
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+    - windows/**
+    - macos/**
+    - linux/**
+
+linter:
+  rules:
+    unnecessary_this: false
+    avoid_catches_without_on_clauses: false
+    public_member_api_docs: false
+    prefer_constructors_over_static_methods: false
+    always_declare_return_types: true
+    camel_case_types: true
+    empty_constructor_bodies: true
+    annotate_overrides: true
+    avoid_init_to_null: true
+    constant_identifier_names: true
+    one_member_abstracts: true
+    slash_for_doc_comments: true
+    cancel_subscriptions: true
+    close_sinks: true
+    unnecessary_const: true
+    unnecessary_new: true
+    prefer_single_quotes: true
+    require_trailing_commas: true

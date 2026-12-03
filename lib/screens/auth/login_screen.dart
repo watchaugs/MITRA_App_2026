@@ -66,6 +66,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   bool _readingSms = false;
   // Set when the circle opened the SMS app; on return, paste a copied OTP.
   bool _openedSmsApp = false;
+  // First 30 s after the OTP is sent the circle stays locked: the student
+  // watches for the "Allow" pop-up instead of leaving MITRA. If MITRA is in
+  // the background when the SMS lands, Android may block that pop-up.
+  int _smsWait = 0;
+  Timer? _smsWaitTimer;
+  // Gives the native side the text of MITRA's own "OTP arrived" notice.
+  static const _otpNoticeChannel = MethodChannel('mitra/otp_notice');
+
+  void _startSmsWait() {
+    _smsWaitTimer?.cancel();
+    setState(() => _smsWait = 30);
+    _smsWaitTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted || _smsWait <= 1) {
+        t.cancel();
+        if (mounted) setState(() => _smsWait = 0);
+        return;
+      }
+      setState(() => _smsWait--);
+    });
+  }
+
+  /// Unlocks the circle early (pop-up denied, or listening ended).
+  void _unlockCircle() {
+    _smsWaitTimer?.cancel();
+    if (mounted && _smsWait != 0) setState(() => _smsWait = 0);
+  }
 
   @override
   void initState() {
@@ -129,6 +155,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
   /// Puts a 6-digit code into the boxes and signs in with it.
   void _fillOtp(String code) {
+    if (_loading) return; // already verifying
     final digits = code.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.length != 6) return;
     for (var i = 0; i < 6; i++) {
@@ -148,6 +175,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     if (_readingSms) return;
     setState(() => _readingSms = true);
     try {
+      await _otpNoticeChannel.invokeMethod('setTexts', {
+        'title':
+            ref.trNow('auth_otp_notice_title', 'MITRA: your OTP has arrived'),
+        'body': ref.trNow(
+            'auth_otp_notice_body', 'Tap to open MITRA and fill in the code.'),
+      });
+    } catch (_) {/* notice text stays English */}
+    try {
       final res =
           await SmartAuth.instance.getSmsWithUserConsentApi(matcher: r'\d{6}');
       if (!mounted) return;
@@ -161,12 +196,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       if (code != null) {
         setState(() => _status = null);
         _fillOtp(code);
-      } else if (!res.isCanceled && _step == _LoginStep.otp) {
+      } else if (_step == _LoginStep.otp) {
+        // No code (pop-up denied, expired or failed): unlock the circle.
+        _unlockCircle();
         setState(() => _status = ref.trNow('auth_open_sms_hint',
-            'Tap the circle, open the OTP message (check Spam too), copy the code and come back.'));
+            'Tap the circle, open the OTP message (in Google Messages: profile photo → Spam), copy the code and come back.'));
       }
     } catch (_) {
       // The circle still works: open the SMS app and copy the code.
+      _unlockCircle();
     } finally {
       if (mounted) setState(() => _readingSms = false);
     }
@@ -190,7 +228,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     }
     if (!mounted) return;
     setState(() => _status = ref.trNow('auth_open_sms_manually',
-        'Open your SMS app, find the OTP (check Spam too), copy it and come back.'));
+        'Open your SMS app, find the OTP (in Google Messages: profile photo → Spam), copy it and come back.'));
   }
 
   // Countdown ticker
@@ -298,6 +336,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             }
           });
           _startResendTimer();
+          _startSmsWait();
           Future.delayed(const Duration(milliseconds: 300),
               () => _otpFocuses[0].requestFocus());
         },
@@ -579,6 +618,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   @override
   void dispose() {
     _timer?.cancel();
+    _smsWaitTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     if (_readingSms) SmartAuth.instance.removeUserConsentApiListener();
     _phoneCtrl.dispose();
@@ -916,19 +956,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         const SizedBox(height: MitraSpacing.sm),
         Center(
           child: _SmsReadRing(
-            busy: false,
+            busy: _smsWait > 0,
             enabled: !_loading,
             onTap: _openSmsApp,
             label: context.tr(
                 ref, 'auth_open_sms_copy_otp', 'Open SMS\n& copy OTP'),
-            busyLabel: context.tr(
-                ref, 'auth_open_sms_copy_otp', 'Open SMS\n& copy OTP'),
+            busyLabel: context.trp(ref, 'auth_watch_for_popup_s',
+                'Watch for\nthe pop-up\n{s}s', {'s': '$_smsWait'}),
           ),
         ),
         const SizedBox(height: MitraSpacing.sm),
         Text(
           context.tr(ref, 'auth_allow_or_copy_hint',
-              'When Android asks, tap "Allow" and the code fills in by itself.\nNo pop-up? Tap the circle, open the OTP message (look in Spam too), copy the code and come back.'),
+              'When Android asks, tap "Allow" and the code fills in by itself.\nNo pop-up? Tap the circle. In Google Messages, tap your profile photo (top right) → Spam. Open the OTP message, copy the code and come back. Not there yet? Wait a minute and look again.'),
           textAlign: TextAlign.center,
           style: const TextStyle(
               fontFamily: 'Mukta',
@@ -1046,6 +1086,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     TextButton(
                       onPressed: () {
                         SmartAuth.instance.removeUserConsentApiListener();
+                        _unlockCircle();
                         setState(() {
                           _step = _LoginStep.phone;
                           _resendToken = null;
