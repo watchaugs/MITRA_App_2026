@@ -4,6 +4,7 @@
 // ═══════════════════════════════════════════════════════
 
 import 'dart:async'; // 🛠️ Added for Timer
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../providers/tr_ext.dart';
 import 'package:flutter/services.dart';
@@ -186,9 +187,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       //  must never ship, or real OTP verification is bypassed.)
       await FirebaseAuth.instance.verifyPhoneNumber(
         phoneNumber: '+91$phone',
-        // Android reads the OTP SMS by itself for this long (default was 30 s,
-        // so a slow SMS had to be typed by hand).
-        timeout: const Duration(seconds: 120),
+        // 0 = Firebase auto-retrieval off. It never worked here (needs an app
+        // hash in the SMS) and its SMS receiver crashes on the consent
+        // broadcast from the "Read OTP from SMS" step.
+        timeout: Duration.zero,
         forceResendingToken: resend ? _resendToken : null,
         verificationCompleted: (PhoneAuthCredential credential) async {
           // Android read the SMS itself: show the code, then sign in.
@@ -847,6 +849,41 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
         const SizedBox(height: MitraSpacing.lg),
 
+        // Required step: read the OTP from the SMS (works from Spam too).
+        Text(
+          context.tr(
+              ref, 'auth_tap_circle_for_otp', 'Tap the circle to get your OTP'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+              fontFamily: 'Baloo2',
+              fontWeight: FontWeight.w800,
+              fontSize: 20,
+              color: MitraColors.textPrimary),
+        ),
+        const SizedBox(height: MitraSpacing.sm),
+        Center(
+          child: _SmsReadRing(
+            busy: _readingSms,
+            enabled: !_loading,
+            onTap: _readOtpFromSms,
+            label:
+                context.tr(ref, 'auth_read_otp_from_sms', 'Read OTP\nfrom SMS'),
+            busyLabel: context.tr(
+                ref, 'auth_waiting_for_sms_short', 'Waiting for\nthe SMS…'),
+          ),
+        ),
+        const SizedBox(height: MitraSpacing.sm),
+        Text(
+          context.tr(ref, 'auth_tap_allow_hint',
+              'Then tap "Allow" on the pop-up. Your code fills in even if the SMS is in Spam.'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+              fontFamily: 'Mukta',
+              fontSize: 14,
+              color: MitraColors.textSecondary),
+        ),
+        const SizedBox(height: MitraSpacing.lg),
+
         // OTP boxes
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -911,28 +948,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   )),
         ),
         const SizedBox(height: MitraSpacing.lg),
-
-        // Reads the OTP from the SMS (after one "Allow" tap) and fills it in.
-        Center(
-          child: OutlinedButton.icon(
-            onPressed: (_readingSms || _loading) ? null : _readOtpFromSms,
-            icon: _readingSms
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.sms_outlined, size: 18),
-            label: Text(
-              context.tr(ref, 'auth_get_otp_from_sms', 'Get OTP from SMS'),
-              style: const TextStyle(fontFamily: 'Mukta', fontSize: 14),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: MitraColors.sky,
-              side: BorderSide(color: MitraColors.sky.withValues(alpha: 0.6)),
-            ),
-          ),
-        ),
-        const SizedBox(height: MitraSpacing.md),
 
         _GradientButton(
             label: context.tr(ref, 'auth_verify_login', 'Verify & Login →'),
@@ -1040,4 +1055,169 @@ class _GradientButton extends StatelessWidget {
                       color: Colors.white)),
         ),
       );
+}
+
+// ── Big round "Read OTP from SMS" step: ripples + slow dashed ring ──
+class _SmsReadRing extends StatefulWidget {
+  final bool busy;
+  final bool enabled;
+  final VoidCallback onTap;
+  final String label;
+  final String busyLabel;
+
+  const _SmsReadRing({
+    required this.busy,
+    required this.enabled,
+    required this.onTap,
+    required this.label,
+    required this.busyLabel,
+  });
+
+  @override
+  State<_SmsReadRing> createState() => _SmsReadRingState();
+}
+
+class _SmsReadRingState extends State<_SmsReadRing>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(seconds: 2));
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SmsReadRing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  // Animate only while the step is waiting for a tap.
+  void _sync() {
+    final animate = widget.enabled && !widget.busy;
+    if (animate && !_c.isAnimating) _c.repeat();
+    if (!animate && _c.isAnimating) _c.stop();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  Widget _ripple(double phase) {
+    final t = (_c.value + phase) % 1.0;
+    return Transform.scale(
+      scale: 1 + 0.6 * t,
+      child: Container(
+        width: 170,
+        height: 170,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: MitraColors.saffron.withValues(alpha: 0.5 * (1 - t)),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canTap = widget.enabled && !widget.busy;
+    return SizedBox(
+      width: 280,
+      height: 280,
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, child) => Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            if (_c.isAnimating) ...[_ripple(0), _ripple(0.5)],
+            // 12 dashes = 30° apart, so the 60° turn per loop is seamless.
+            Transform.rotate(
+              angle: _c.value * math.pi / 3,
+              child: CustomPaint(
+                size: const Size(200, 200),
+                painter: const _DashedRingPainter(MitraColors.saffronLight),
+              ),
+            ),
+            child!,
+          ],
+        ),
+        child: Semantics(
+          button: true,
+          label: widget.busy ? widget.busyLabel : widget.label,
+          excludeSemantics: true,
+          child: Material(
+            color: canTap
+                ? MitraColors.saffron
+                : MitraColors.saffron.withValues(alpha: 0.6),
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            elevation: 6,
+            child: InkWell(
+              onTap: canTap ? widget.onTap : null,
+              child: SizedBox(
+                width: 170,
+                height: 170,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    widget.busy
+                        ? const SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: CircularProgressIndicator(
+                                color: MitraColors.bgDeep, strokeWidth: 3))
+                        : const Icon(Icons.sms_outlined,
+                            size: 44, color: MitraColors.bgDeep),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Text(
+                        widget.busy ? widget.busyLabel : widget.label,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            fontFamily: 'Baloo2',
+                            fontWeight: FontWeight.w800,
+                            fontSize: 18,
+                            height: 1.15,
+                            color: MitraColors.bgDeep),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedRingPainter extends CustomPainter {
+  final Color color;
+  const _DashedRingPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    final rect = (Offset.zero & size).deflate(2);
+    const dashes = 12;
+    const step = 2 * math.pi / dashes;
+    for (var i = 0; i < dashes; i++) {
+      canvas.drawArc(rect, i * step, step * 0.55, false, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRingPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
