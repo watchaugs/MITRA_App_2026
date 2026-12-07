@@ -5,7 +5,10 @@
 // ═══════════════════════════════════════════════════════
 
 import 'dart:async';
+import 'dart:convert'; // saved progress (JSON)
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../constants/pref_keys.dart';
 import 'package:flutter/services.dart'; // ✨ REQUIRED FOR HAPTIC BUZZER
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -86,7 +89,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
     QuizExitLock.onBlocked = on ? _showRule : null;
   }
 
-  void _showRule() {
+  void _showRule({bool resumed = false}) {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.hideCurrentSnackBar();
@@ -99,8 +102,11 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
         const SizedBox(width: 8),
         Expanded(
           child: Text(
-            ref.trNow('quiz_locked_rule',
-                "Answer every question to finish the quiz. You can't leave midway — one try per question."),
+            resumed
+                ? ref.trNow('quiz_resumed_rule',
+                    'Resuming your quiz — answers already given stay as they are.')
+                : ref.trNow('quiz_locked_rule',
+                    "Answer every question to finish the quiz. You can't leave midway — one try per question."),
             style: const TextStyle(
                 color: Colors.white, fontFamily: 'Mukta', fontSize: 13),
           ),
@@ -114,6 +120,71 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
       HapticFeedback.heavyImpact();
       await _flashCtrl.forward();
       await _flashCtrl.reverse();
+    }
+  }
+
+  // ── Closing the app mid-quiz resumes it (no fresh start, no second try) ──
+  // The answers given so far are saved after every answer. Reopening the quiz
+  // continues at the first unanswered question; answered ones stay as given.
+  String get _progressKey => '${PrefKeys.quizInProgressPrefix}${widget.quizId}';
+
+  Future<void> _saveProgress() async {
+    if (kPresentationMode || _questions.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+          _progressKey,
+          jsonEncode({
+            'student': ref.read(currentUserProvider)?.id ?? '',
+            'n': _questions.length,
+            'answers': _studentAnswers,
+            'score': _score,
+            'responses': _mcqResponses,
+            'started': _quizStartTime.millisecondsSinceEpoch,
+          }));
+    } catch (_) {/* not saved: the quiz simply runs on */}
+  }
+
+  Future<void> _clearProgress() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_progressKey);
+    } catch (_) {}
+  }
+
+  /// Puts back the answers saved before the app closed. Returns how many
+  /// questions were already answered (0 = a fresh start).
+  Future<int> _restoreProgress() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_progressKey);
+      if (raw == null) return 0;
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      final answers = (m['answers'] as List?) ?? const [];
+      final me = ref.read(currentUserProvider)?.id ?? '';
+      // Another student, or the quiz changed since: start fresh.
+      if (m['student'] != me ||
+          m['n'] != _questions.length ||
+          answers.length != _questions.length) {
+        await _clearProgress();
+        return 0;
+      }
+      var done = 0;
+      while (done < answers.length && answers[done] is int) {
+        _studentAnswers[done] = answers[done] as int;
+        done++;
+      }
+      _score = (m['score'] as num?)?.toInt() ?? 0;
+      _mcqResponses.addAll(((m['responses'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e)));
+      final started = (m['started'] as num?)?.toInt();
+      if (started != null) {
+        _quizStartTime = DateTime.fromMillisecondsSinceEpoch(started);
+      }
+      return done;
+    } catch (_) {
+      return 0;
     }
   }
 
@@ -154,8 +225,23 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
       });
       // A real quiz: no way out until the last question is answered.
       if (_questions.isNotEmpty) {
-        setState(() => _setLock(true));
-        WidgetsBinding.instance.addPostFrameCallback((_) => _showRule());
+        final done = await _restoreProgress();
+        if (!mounted) return;
+        final all = done >= _questions.length;
+        setState(() {
+          _setLock(true);
+          if (done > 0) {
+            // Answered questions stay as given; continue after them.
+            _current = all ? _questions.length - 1 : done;
+            _answered = all;
+            _selected = all ? _studentAnswers[_current] : null;
+            _questionStartTime = DateTime.now();
+          }
+        });
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => _showRule(resumed: done > 0));
+        // Closed after the last answer but before the result: submit now.
+        if (all) WidgetsBinding.instance.addPostFrameCallback((_) => _next());
       }
     } catch (_) {
       // Pack missing/unreadable → show the clean empty state, not demo content.
@@ -217,6 +303,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
         'time_ms': timeMs,
       });
     });
+    unawaited(_saveProgress()); // closing the app now resumes here
 
     if (isCorrect) {
       // ✨ Forces the student to read the dynamic explanation before advancing
@@ -313,6 +400,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
       // Every question answered: unlock. The result REPLACES the quiz, so
       // back from the result never returns into the finished quiz.
       _setLock(false);
+      unawaited(_clearProgress());
       context.pushReplacement('/quiz-result', extra: {
         'score': _score,
         'total': _questions.length,
