@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'widgets/exit_app_dialog.dart';
+import 'services/quiz_exit_lock.dart';
 
 class MitraBackButtonHandler with WidgetsBindingObserver {
   final GoRouter router;
@@ -40,6 +41,12 @@ class MitraBackButtonHandler with WidgetsBindingObserver {
     final ctx = rootNavKey.currentContext;
     debugPrint('🔙 Back: $loc');
     if (ctx == null) return false;
+
+    // A quiz in progress: stay on it until every question is answered.
+    if (QuizExitLock.active && loc.startsWith('/quiz/')) {
+      QuizExitLock.onBlocked?.call();
+      return true; // handled — nothing is popped
+    }
 
     // The bottom-nav TAB routes. Back from a tab goes to Home (like a normal
     // tab app); back from the Home tab prompts exit. EVERY other screen is a

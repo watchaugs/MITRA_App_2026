@@ -36,9 +36,7 @@ class QuizImage extends StatelessWidget {
         );
     if (file != null) {
       return Image.file(file,
-          height: height,
-          fit: fit,
-          errorBuilder: (_, __, ___) => broken());
+          height: height, fit: fit, errorBuilder: (_, __, ___) => broken());
     }
     return CachedNetworkImage(
       imageUrl: store.imageUrl(url),
@@ -52,6 +50,161 @@ class QuizImage extends StatelessWidget {
                   height: 22,
                   child: CircularProgressIndicator(strokeWidth: 2)))),
       errorWidget: (_, __, ___) => broken(),
+    );
+  }
+}
+
+/// Opens a quiz picture full screen: pinch or double-tap to zoom, drag to
+/// look around, tap ✕ or outside to close.
+Future<void> showQuizImageZoom(BuildContext context, String url,
+    {String caption = ''}) {
+  if (url.trim().isEmpty) return Future.value();
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Close',
+    barrierColor: Colors.black.withValues(alpha: 0.92),
+    transitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (_, __, ___) => _QuizImageZoom(url: url, caption: caption),
+    transitionBuilder: (_, anim, __, child) {
+      final a = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+      return FadeTransition(
+        opacity: a,
+        child: ScaleTransition(
+            scale: Tween<double>(begin: 0.9, end: 1).animate(a), child: child),
+      );
+    },
+  );
+}
+
+class _QuizImageZoom extends ConsumerStatefulWidget {
+  final String url;
+  final String caption;
+  const _QuizImageZoom({required this.url, required this.caption});
+
+  @override
+  ConsumerState<_QuizImageZoom> createState() => _QuizImageZoomState();
+}
+
+class _QuizImageZoomState extends ConsumerState<_QuizImageZoom> {
+  final _zoom = TransformationController();
+  Offset _tapAt = Offset.zero;
+
+  @override
+  void dispose() {
+    _zoom.dispose();
+    super.dispose();
+  }
+
+  // Double-tap: zoom in 2.5× where tapped, or back to fit.
+  void _toggleZoom() {
+    if (_zoom.value.getMaxScaleOnAxis() > 1.01) {
+      _zoom.value = Matrix4.identity();
+      return;
+    }
+    const s = 2.5;
+    _zoom.value = Matrix4.diagonal3Values(s, s, 1)
+      ..setTranslationRaw(-_tapAt.dx * (s - 1), -_tapAt.dy * (s - 1), 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: SafeArea(
+        child: Stack(children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onDoubleTapDown: (d) => _tapAt = d.localPosition,
+              onDoubleTap: _toggleZoom,
+              child: InteractiveViewer(
+                transformationController: _zoom,
+                minScale: 1,
+                maxScale: 5,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 56, 12, 72),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(MitraRadius.sm),
+                      child: ColoredBox(
+                        color: Colors.white,
+                        child: QuizImage(url: widget.url),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 4,
+            right: 4,
+            child: IconButton(
+              tooltip: ref.trNow('common_close', 'Close'),
+              icon: const Icon(Icons.close, color: Colors.white, size: 28),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 12,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (widget.caption.trim().isNotEmpty)
+                Text(widget.caption.trim(),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontFamily: 'Mukta',
+                        fontWeight: FontWeight.w600,
+                        fontSize: 16,
+                        color: Colors.white)),
+              const SizedBox(height: 4),
+              Text(
+                  ref.trNow('quiz_zoom_hint',
+                      'Pinch or double-tap to zoom · drag to look around'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      fontFamily: 'Mukta',
+                      fontSize: 12,
+                      color: Colors.white70)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Small 🔍 on a quiz picture: opens it full screen to look closely.
+class QuizZoomButton extends ConsumerWidget {
+  final String url;
+  final String caption;
+  const QuizZoomButton({super.key, required this.url, this.caption = ''});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Semantics(
+      button: true,
+      label: ref.trNow('quiz_zoom_picture', 'Zoom picture'),
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showQuizImageZoom(context, url, caption: caption),
+        child: Padding(
+          padding: const EdgeInsets.all(5), // 44 px touch area
+          child: Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.6),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white70),
+            ),
+            child: const Icon(Icons.zoom_in, size: 20, color: Colors.white),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -96,9 +249,8 @@ class PictureOptions extends StatelessWidget {
         double fade = 1;
         Color badge;
         if (!answered) {
-          border = isSel
-              ? highlight
-              : MitraColors.border.withValues(alpha: 0.35);
+          border =
+              isSel ? highlight : MitraColors.border.withValues(alpha: 0.35);
           badge = isSel ? highlight : MitraColors.bgSurface;
         } else if (isSel) {
           border = isRight ? MitraColors.emerald : MitraColors.crimson;
@@ -109,13 +261,17 @@ class PictureOptions extends StatelessWidget {
           fade = 0.35;
         }
         final caption = q.options.length > i ? q.options[i].trim() : '';
+        // An option may be a picture, text, or both (no picture = text tile).
+        final img = q.optionImages.length > i ? q.optionImages[i].trim() : '';
+        final hasImg = img.isNotEmpty;
         return Semantics(
           button: true,
-          label: caption.isNotEmpty
-              ? caption
-              : String.fromCharCode(65 + i),
+          label: caption.isNotEmpty ? caption : String.fromCharCode(65 + i),
           child: GestureDetector(
             onTap: answered ? null : () => onTap(i),
+            onLongPress: hasImg
+                ? () => showQuizImageZoom(ctx, img, caption: caption)
+                : null,
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 250),
               opacity: fade,
@@ -135,10 +291,30 @@ class PictureOptions extends StatelessWidget {
                       Positioned.fill(
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(MitraRadius.sm),
-                          child: Container(
-                            color: Colors.white,
-                            child: QuizImage(url: q.optionImages[i]),
-                          ),
+                          child: hasImg
+                              ? Container(
+                                  color: Colors.white,
+                                  child: QuizImage(url: img),
+                                )
+                              : Container(
+                                  color: MitraColors.bgSurface
+                                      .withValues(alpha: 0.6),
+                                  alignment: Alignment.center,
+                                  padding:
+                                      const EdgeInsets.fromLTRB(10, 32, 10, 10),
+                                  child: Text(caption,
+                                      textAlign: TextAlign.center,
+                                      maxLines: 5,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontFamily: 'Mukta',
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 15,
+                                          height: 1.3,
+                                          color: isDark
+                                              ? Colors.white
+                                              : const Color(0xFF1A1A2E))),
+                                ),
                         ),
                       ),
                       Positioned(
@@ -148,8 +324,8 @@ class PictureOptions extends StatelessWidget {
                           width: 26,
                           height: 26,
                           alignment: Alignment.center,
-                          decoration:
-                              BoxDecoration(shape: BoxShape.circle, color: badge),
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle, color: badge),
                           child: answered && isSel
                               ? Icon(isRight ? Icons.check : Icons.close,
                                   size: 15, color: Colors.white)
@@ -163,9 +339,15 @@ class PictureOptions extends StatelessWidget {
                                           : Colors.white)),
                         ),
                       ),
+                      if (hasImg)
+                        Positioned(
+                          right: 0,
+                          top: 0,
+                          child: QuizZoomButton(url: img, caption: caption),
+                        ),
                     ]),
                   ),
-                  if (hasCaptions)
+                  if (hasCaptions && hasImg)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(caption,
@@ -353,9 +535,11 @@ class _SequenceBoardState extends ConsumerState<SequenceBoard> {
           Expanded(
             child: Text(
               left == 0
-                  ? context.tr(ref, 'quiz_seq_ready',
-                      'All set! Now check your order.')
-                  : context.trp(ref, 'quiz_seq_hint',
+                  ? context.tr(
+                      ref, 'quiz_seq_ready', 'All set! Now check your order.')
+                  : context.trp(
+                      ref,
+                      'quiz_seq_hint',
                       'Tap the steps in the right order · {n} left',
                       {'n': '$left'}),
               style: TextStyle(

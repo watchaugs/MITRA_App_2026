@@ -45,6 +45,7 @@ import '../../stores/auth_store.dart';
 import '../../fun/fun_cards.dart'; // markEngaged (meets the subject hero)
 
 import '../../providers/tr_ext.dart';
+import '../../providers/translation_provider.dart'; // app language → narration
 import '../../packs/pack_store.dart';
 
 class ArViewerScreen extends ConsumerStatefulWidget {
@@ -125,6 +126,13 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
   // Set when the viewer is closing. A narration that is still buffering when
   // the student leaves would otherwise start playing AFTER the screen is gone.
   bool _closing = false;
+  // Each narration start gets a number; an older start still loading stops
+  // instead of playing over the language picked after it.
+  int _narrGen = 0;
+  // Narration starts when the model is on screen (or after a short wait).
+  bool _modelShown = false;
+  Timer? _modelWait;
+  bool _langToastShown = false;
 
   Future<void> _stopNarration() async {
     _closing = true;
@@ -139,27 +147,37 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
   List<String> _availableLangs = const [];
   String? _activeLang;
 
+  String _studentState() {
+    // The state the student's lessons come from: the confirmed location, else
+    // the registered state.
+    final eff = ref.read(effectiveStateProvider);
+    return eff.isNotEmpty
+        ? eff
+        : (ref.read(currentUserProvider)?.assignedState ?? '');
+  }
+
+  // The launch language is picked AT ONCE from the app's language (no network
+  // wait); the menu list is refined when the language rules load.
+  void _pickStartLanguage() {
+    if (_audios.isEmpty) return;
+    _activeLang = NarrationSource.startLanguage(_audios.keys,
+        appLang: ref.read(translationProvider).langCode,
+        stateLang: consentLangForState(_studentState()));
+    _availableLangs = _audios.keys.toList();
+  }
+
   Future<void> _resolveLanguages() async {
     if (_audios.isEmpty) return;
     final svc = ref.read(languageOptionsServiceProvider);
     await svc.ensureLoaded();
-    // The state the student's lessons come from: the confirmed location, else
-    // the registered state. A blank state allowed only Hindi + English, so
-    // Punjabi / Gujarati / … narration was hidden even when uploaded.
-    final eff = ref.read(effectiveStateProvider);
-    final state = eff.isNotEmpty
-        ? eff
-        : (ref.read(currentUserProvider)?.assignedState ?? '');
-    final allowed = svc.allowedFor(state);
+    final allowed = svc.allowedFor(_studentState());
     final avail = _audios.keys.where(allowed.contains).toList();
     final list = avail.isNotEmpty ? avail : _audios.keys.toList();
-    final prefer = [consentLangForState(state), 'en', 'hi'];
-    final active = prefer.firstWhere(list.contains, orElse: () => list.first);
+    // The language already playing stays in the menu.
+    final active = _activeLang;
+    if (active != null && !list.contains(active)) list.insert(0, active);
     if (!mounted) return;
-    setState(() {
-      _availableLangs = list;
-      _activeLang = active;
-    });
+    setState(() => _availableLangs = list);
   }
 
   String _langLabel(String code) {
@@ -195,7 +213,35 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
     if (lang == _activeLang) return;
     setState(() => _activeLang = lang);
     _logLanguageChoice(lang, switched: true);
-    _startNarration();
+    // Silence the old language now; the new one starts as soon as it's ready.
+    _audio.stop().catchError((_) {});
+    if (_modelShown) _startNarration();
+  }
+
+  // "Narration in N languages" — once, when narration first starts.
+  void _showLanguageToast() {
+    if (_langToastShown || _availableLangs.length < 2 || !mounted) return;
+    _langToastShown = true;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(seconds: 3),
+      backgroundColor: Colors.black.withValues(alpha: 0.82),
+      margin: const EdgeInsets.fromLTRB(40, 0, 40, 96),
+      content: Row(children: [
+        const Icon(Icons.language, color: Colors.white, size: 18),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            ref.trpNow(
+                'ar_narration_languages_toast',
+                'Narration in {n} languages — tap 🌐 to switch',
+                {'n': '${_availableLangs.length}'}),
+            style: const TextStyle(
+                color: Colors.white, fontFamily: 'Mukta', fontSize: 13),
+          ),
+        ),
+      ]),
+    ));
   }
 
   void _logLanguageChoice(String lang, {required bool switched}) {
@@ -339,14 +385,15 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
     _findLocalModel();
     _audios = widget.audios ?? const {};
     _audiosAac = widget.audiosAac ?? const {};
-    // Fetch every language's narration now (one small file each), so the
-    // first play and a language switch don't wait on the network.
-    NarrationSource.prefetch(_audios, _audiosAac, single: widget.audioUrl);
-    // Start once the student's language is known. It used to start at once
-    // with the lesson's default audio, before the language was picked.
-    _resolveLanguages().whenComplete(() {
-      if (mounted && !_closing) _startNarration();
-    });
+    // The app's language at once, its narration fetched first, the other
+    // languages after it (one small file each).
+    _pickStartLanguage();
+    NarrationSource.prefetch(_audios, _audiosAac,
+        single: widget.audioUrl, first: _activeLang);
+    unawaited(_resolveLanguages()); // refines the language menu only
+    // Narration starts when the 3D view reports the model on screen, or after
+    // 6 s if it never reports (old WebView, very slow phone).
+    _modelWait = Timer(const Duration(seconds: 6), _onModelShown);
     WidgetsBinding.instance
         .addPostFrameCallback((_) => _showGestureGuide(auto: true));
   }
@@ -357,7 +404,16 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
   Future<void>? _narration;
   Future<void> _startNarration() => _narration = _startNarrationImpl();
 
+  void _onModelShown() {
+    _modelWait?.cancel();
+    if (_modelShown || _closing || !mounted) return;
+    _modelShown = true;
+    _startNarration();
+    _showLanguageToast();
+  }
+
   Future<void> _startNarrationImpl() async {
+    final gen = ++_narrGen;
     final chosen = _activeLang != null ? _audios[_activeLang] : null;
     final url = (chosen ?? widget.audioUrl)?.trim();
     if (url == null || url.isEmpty || _closing) return;
@@ -366,7 +422,9 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
         _activeLang != null ? _audiosAac[_activeLang]?.trim() : null;
     // Saved copy (instant) → else streamed; AAC first on phones without Opus.
     await NarrationSource.play(_audio,
-        url: url, fallback: fallback, closing: () => _closing);
+        url: url,
+        fallback: fallback,
+        closing: () => _closing || gen != _narrGen);
     // The student closed the viewer while the audio was still loading.
     if (_closing) {
       try {
@@ -382,6 +440,7 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
     // use ref after the widget was disposed"); that error used to abort this
     // method before the stop, so the audio kept playing after leaving.
     _closing = true;
+    _modelWait?.cancel();
     final player = _audio;
     player.stop().catchError((_) {});
     _gestureTimer?.cancel();
@@ -514,6 +573,14 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
                         if (document.body) {
                           document.body.style.height = '${hPx}px';
                         }
+                        if (mv && !mv.mitraHooked) {
+                          mv.mitraHooked = true;
+                          var tell = function () {
+                            try { MitraModel.postMessage('loaded'); } catch (e) {}
+                          };
+                          if (mv.loaded) { tell(); }
+                          else { mv.addEventListener('load', tell, { once: true }); }
+                        }
                         if (mv) {
                           mv.style.width = '${wPx}px';
                           mv.style.height = '${hPx}px';
@@ -533,6 +600,10 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
                         maxFieldOfView: '45deg',
                         cameraTarget: 'auto auto auto',
                         autoPlay: true,
+                        javascriptChannels: {
+                          JavascriptChannel('MitraModel',
+                              onMessageReceived: (_) => _onModelShown()),
+                        },
                       ),
               ),
 

@@ -130,5 +130,11 @@
   "ar_how_to_control_the_model": "How to control the model",
   "ar_use_the_buttons_at_the_botto": "Use the buttons at the bottom",
   "ar_tip_tap_the_model_to_replay_": "Tip: tap the model to replay the narration.",
-  "ar_got_it": "Got it"
+  "ar_got_it": "Got it",
+  "ar_narration_languages_toast": "{n} भासांनी कथन मेळटा — बदलपाक 🌐 चेर टॅप करात",
+  "quiz_locked_rule": "क्विज पुराय करपाक दर एका प्रस्नाची जाप दियात. मदींच भायर सरूंक जायना — दर प्रस्नाक एकूच संद.",
+  "quiz_locked_tip": "भायर सरपाक क्विज पुराय करात",
+  "quiz_zoom_hint": "झूम करपाक पिंच करात वा दोन फावटीं टॅप करात · भोंवतणी पळोवंक ओडात",
+  "quiz_zoom_picture": "चित्र झूम करात",
+  "common_close": "बंद करात"
 }

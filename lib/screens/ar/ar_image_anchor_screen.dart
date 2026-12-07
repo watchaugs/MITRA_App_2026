@@ -124,15 +124,14 @@ class _ArImageAnchorScreenState extends ConsumerState<ArImageAnchorScreen> {
   (String?, String?) _pickNarration() {
     final audios = widget.audios ?? const {};
     final aac = widget.audiosAac ?? const {};
-    // The state's own language first (Punjab → Punjabi), as in the 3D viewer
-    // and AR room; then the app's language, English, Hindi. It used to start
-    // with the app's language, so an English app never played Punjabi here.
+    // The app's language at this moment first (same as the 3D viewer and AR
+    // room), then the state's own language, English, Hindi.
     final eff = ref.read(effectiveStateProvider);
     final state = eff.isNotEmpty
         ? eff
         : (ref.read(currentUserProvider)?.assignedState ?? '');
     final lang = ref.read(translationProvider).langCode.toLowerCase();
-    for (final l in [consentLangForState(state), lang, 'en', 'hi']) {
+    for (final l in [lang, consentLangForState(state), 'en', 'hi']) {
       final u = audios[l]?.trim();
       if (u != null && u.isNotEmpty) return (u, aac[l]?.trim());
     }

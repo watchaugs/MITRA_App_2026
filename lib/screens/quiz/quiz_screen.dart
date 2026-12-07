@@ -25,6 +25,7 @@ import '../../services/achievement_engine.dart'; // ✨ Added Engine Import
 import '../../providers/tr_ext.dart';
 import '../../fun/fun_cards.dart'; // markEngaged (meets the subject hero)
 import 'quiz_rounds.dart'; // picture + sequence rounds
+import '../../services/quiz_exit_lock.dart'; // no leaving mid-quiz
 
 class QuizScreen extends ConsumerStatefulWidget {
   final String quizId;
@@ -43,6 +44,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
   int _score = 0;
   bool _answered = false;
   bool _canAdvance = false; // ✨ NEW: Locks the next button to enforce reading
+  bool _locked =
+      false; // true from the first question until the last is answered
   DateTime _quizStartTime = DateTime.now();
   DateTime _questionStartTime = DateTime.now();
 
@@ -70,8 +73,40 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
 
   @override
   void dispose() {
+    _setLock(false);
     _flashCtrl.dispose();
     super.dispose();
+  }
+
+  // ── No leaving until every question is answered ─────────────────────────
+  // Stops opening a quiz, seeing a question, leaving and retrying until right.
+  void _setLock(bool on) {
+    _locked = on;
+    QuizExitLock.active = on;
+    QuizExitLock.onBlocked = on ? _showRule : null;
+  }
+
+  void _showRule() {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(seconds: 3),
+      backgroundColor: Colors.black.withValues(alpha: 0.85),
+      content: Row(children: [
+        const Icon(Icons.lock_outline, color: Colors.white, size: 18),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            ref.trNow('quiz_locked_rule',
+                "Answer every question to finish the quiz. You can't leave midway — one try per question."),
+            style: const TextStyle(
+                color: Colors.white, fontFamily: 'Mukta', fontSize: 13),
+          ),
+        ),
+      ]),
+    ));
   }
 
   Future<void> _playEmergencyFlash() async {
@@ -117,6 +152,11 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
         _loading = false;
         _quizStartTime = DateTime.now();
       });
+      // A real quiz: no way out until the last question is answered.
+      if (_questions.isNotEmpty) {
+        setState(() => _setLock(true));
+        WidgetsBinding.instance.addPostFrameCallback((_) => _showRule());
+      }
     } catch (_) {
       // Pack missing/unreadable → show the clean empty state, not demo content.
       if (!mounted) return;
@@ -270,8 +310,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
             ));
       }
 
-      // ✨ FIX: Push to the newly defined, collision-free route
-      context.push('/quiz-result', extra: {
+      // Every question answered: unlock. The result REPLACES the quiz, so
+      // back from the result never returns into the finished quiz.
+      _setLock(false);
+      context.pushReplacement('/quiz-result', extra: {
         'score': _score,
         'total': _questions.length,
         'xpEarned': xpEarned,
@@ -363,6 +405,14 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
     // so the background animation is consistent with the rest of the app.
     return Stack(
       children: [
+        // Back gesture / system back while the quiz runs → stay, show the rule.
+        PopScope(
+          canPop: !_locked,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _showRule();
+          },
+          child: const SizedBox.shrink(),
+        ),
         const Positioned.fill(child: LanguageAlphabetBackground()),
         MitraScaffold(
           appBar: AppBar(
@@ -380,9 +430,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
                   fontSize: 16,
                   color: Colors.white),
             ),
+            // While the quiz runs the ✕ is a lock: tapping it shows the rule.
             leading: IconButton(
-                icon: const Icon(Icons.close, color: Colors.white70),
-                onPressed: () => context.pop()),
+                tooltip:
+                    ref.trNow('quiz_locked_tip', 'Finish the quiz to leave'),
+                icon: Icon(_locked ? Icons.lock_outline : Icons.close,
+                    color: Colors.white70),
+                onPressed: () => _locked ? _showRule() : context.pop()),
           ),
           body: Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -462,16 +516,28 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
                                     Padding(
                                       padding:
                                           const EdgeInsets.only(bottom: 12),
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(
-                                            MitraRadius.sm),
-                                        child: Container(
-                                          width: double.infinity,
-                                          color: Colors.white,
-                                          child: QuizImage(
-                                              url: q.questionImage!,
-                                              height: 170),
-                                        ),
+                                      child: GestureDetector(
+                                        onTap: () => showQuizImageZoom(
+                                            context, q.questionImage!),
+                                        child: Stack(children: [
+                                          ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                                MitraRadius.sm),
+                                            child: Container(
+                                              width: double.infinity,
+                                              color: Colors.white,
+                                              child: QuizImage(
+                                                  url: q.questionImage!,
+                                                  height: 170),
+                                            ),
+                                          ),
+                                          Positioned(
+                                            right: 0,
+                                            bottom: 0,
+                                            child: QuizZoomButton(
+                                                url: q.questionImage!),
+                                          ),
+                                        ]),
                                       ),
                                     ),
                                   Text(

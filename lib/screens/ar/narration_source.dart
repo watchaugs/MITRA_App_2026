@@ -106,22 +106,51 @@ class NarrationSource {
   }
 
   /// Start fetching the lesson's narration in every language (background).
+  /// [first] (a language code) is fetched on its own first, so the language
+  /// that plays at launch isn't slowed by the other languages downloading.
   static Future<void> prefetch(
     Map<String, String> opus,
     Map<String, String> aac, {
     String? single,
+    String? first,
   }) async {
     final useOpus = await opusOk();
+    String? pick(String lang) {
+      final o = opus[lang], a = aac[lang];
+      final p = useOpus ? (o ?? a) : (a ?? o);
+      return (p != null && p.isNotEmpty) ? p : null;
+    }
+
+    final lead = first != null ? pick(first) : null;
+    if (lead != null) {
+      try {
+        await local(lead);
+      } catch (_) {}
+    }
     final urls = <String>{};
     if (single != null && single.startsWith('http')) urls.add(single);
     for (final lang in {...opus.keys, ...aac.keys}) {
-      final o = opus[lang], a = aac[lang];
-      final pick = useOpus ? (o ?? a) : (a ?? o);
-      if (pick != null && pick.isNotEmpty) urls.add(pick);
+      final p = pick(lang);
+      if (p != null) urls.add(p);
     }
     for (final u in urls) {
       unawaited(local(u));
     }
+  }
+
+  /// The language narration starts in: the app's language at this moment,
+  /// else the state's language, else English, else Hindi, else the first.
+  static String? startLanguage(Iterable<String> available,
+      {required String appLang, required String stateLang}) {
+    final keys = available.toList();
+    if (keys.isEmpty) return null;
+    for (final l in [appLang, stateLang, 'en', 'hi']) {
+      final want = l.toLowerCase();
+      for (final k in keys) {
+        if (k.toLowerCase() == want) return k; // the lesson's own key
+      }
+    }
+    return keys.first;
   }
 
   /// Plays [url] (the Opus file) or [fallback] (AAC) on [player]: the saved

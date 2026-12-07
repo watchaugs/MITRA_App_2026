@@ -512,17 +512,21 @@ class _ReviewPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (url.trim().isEmpty) return const SizedBox.shrink(); // text-only option
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(MitraRadius.sm),
-          child: Container(
-            color: Colors.white,
-            width: 110,
-            height: 90,
-            child: QuizImage(url: url, height: 90),
+        child: GestureDetector(
+          onTap: () => showQuizImageZoom(context, url),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(MitraRadius.sm),
+            child: Container(
+              color: Colors.white,
+              width: 110,
+              height: 90,
+              child: QuizImage(url: url, height: 90),
+            ),
           ),
         ),
       ),

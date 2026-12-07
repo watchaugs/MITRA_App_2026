@@ -13,6 +13,7 @@ import 'dart:io';
 import 'narration_pauser.dart';
 import 'narration_source.dart'; // narration saved on the phone → starts at once
 import '../../providers/tr_ext.dart';
+import '../../providers/translation_provider.dart'; // app language → narration
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -84,6 +85,9 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
   // start after the student has left (same guard as the 3D viewer).
   bool _closing = false;
   Future<void>? _narration;
+  // Newest narration start wins (a language switch while one is loading).
+  int _narrGen = 0;
+  bool _langToastShown = false;
   final List<ARNode> _nodes = [];
   ARNode? _placedNode; // the current model, for resize buttons
   double _modelScale = 0.3; // current uniform scale (matches placement)
@@ -152,37 +156,49 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
     });
     _audios = widget.audios ?? const {};
     _audiosAac = widget.audiosAac ?? const {};
-    // Fetch every language's narration while the student finds a surface,
-    // so it starts the moment the model is placed (and on a language switch).
-    NarrationSource.prefetch(_audios, _audiosAac, single: widget.audioUrl);
-    _resolveLanguages();
+    // The app's language at once; its narration is fetched first, the other
+    // languages after it, while the student finds a surface.
+    _pickStartLanguage();
+    NarrationSource.prefetch(_audios, _audiosAac,
+        single: widget.audioUrl, first: _activeLang);
+    unawaited(_resolveLanguages()); // refines the language menu only
   }
 
   // Compute which languages this student may choose for THIS model, then start
   // the preferred one. allowed = (region ∪ {hi,en}); available = allowed ∩ uploaded.
-  Future<void> _resolveLanguages() async {
-    if (_audios.isEmpty) {
-      return; // no multi-lang → single audioUrl plays as before
-    }
-    final svc = ref.read(languageOptionsServiceProvider);
-    await svc.ensureLoaded();
+  String _studentState() {
     // The state the student's lessons come from: the confirmed location, else
-    // the registered state. A blank state allowed only Hindi + English, so
-    // Punjabi / Gujarati / … narration was hidden even when uploaded.
+    // the registered state.
     final eff = ref.read(effectiveStateProvider);
-    final state = eff.isNotEmpty
+    return eff.isNotEmpty
         ? eff
         : (ref.read(currentUserProvider)?.assignedState ?? '');
-    final allowed = svc.allowedFor(state);
+  }
+
+  // The launch language is picked AT ONCE from the app's language (no network
+  // wait); the menu list is refined when the language rules load.
+  void _pickStartLanguage() {
+    if (_audios.isEmpty) return;
+    _activeLang = NarrationSource.startLanguage(_audios.keys,
+        appLang: ref.read(translationProvider).langCode,
+        stateLang: consentLangForState(_studentState()));
+    _availableLangs = _audios.keys.toList();
+  }
+
+  // Which languages this student may choose for THIS model:
+  // allowed = (region ∪ {hi,en}); available = allowed ∩ uploaded.
+  Future<void> _resolveLanguages() async {
+    if (_audios.isEmpty) return;
+    final svc = ref.read(languageOptionsServiceProvider);
+    await svc.ensureLoaded();
+    final allowed = svc.allowedFor(_studentState());
     final avail = _audios.keys.where(allowed.contains).toList();
     final list = avail.isNotEmpty ? avail : _audios.keys.toList();
-    final prefer = [consentLangForState(state), 'en', 'hi'];
-    final active = prefer.firstWhere(list.contains, orElse: () => list.first);
+    // The language already chosen stays in the menu.
+    final active = _activeLang;
+    if (active != null && !list.contains(active)) list.insert(0, active);
     if (!mounted) return;
-    setState(() {
-      _availableLangs = list;
-      _activeLang = active;
-    });
+    setState(() => _availableLangs = list);
   }
 
   String _langLabel(String code) {
@@ -218,7 +234,35 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
     if (lang == _activeLang) return;
     setState(() => _activeLang = lang);
     _logLanguageChoice(lang, switched: true);
-    _startNarration(); // restart in the new language
+    // Silence the old language now; the new one starts as soon as it's ready.
+    _audio.stop().catchError((_) {});
+    if (_placed) _startNarration(); // before placement: used when placed
+  }
+
+  // "Narration in N languages" — once, when the model is first placed.
+  void _showLanguageToast() {
+    if (_langToastShown || _availableLangs.length < 2 || !mounted) return;
+    _langToastShown = true;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(seconds: 3),
+      backgroundColor: Colors.black.withValues(alpha: 0.82),
+      margin: const EdgeInsets.fromLTRB(40, 0, 40, 96),
+      content: Row(children: [
+        const Icon(Icons.language, color: Colors.white, size: 18),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            ref.trpNow(
+                'ar_narration_languages_toast',
+                'Narration in {n} languages — tap 🌐 to switch',
+                {'n': '${_availableLangs.length}'}),
+            style: const TextStyle(
+                color: Colors.white, fontFamily: 'Mukta', fontSize: 13),
+          ),
+        ),
+      ]),
+    ));
   }
 
   void _logLanguageChoice(String lang, {required bool switched}) {
@@ -628,6 +672,7 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
       ref.read(achievementEngineProvider).recordArView(widget.topicId);
       _nodes.add(node);
       _startNarration(); // auto-start audio on placement
+      _showLanguageToast();
       setState(() {
         _placed = true;
         _hint = ref.trNow('ar_placed_walk_around_it_tap_it',
@@ -660,6 +705,7 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
   Future<void> _startNarration() => _narration = _startNarrationImpl();
 
   Future<void> _startNarrationImpl() async {
+    final gen = ++_narrGen;
     // Prefer the chosen-language audio; fall back to the single audioUrl.
     final url =
         (_activeLang != null ? _audios[_activeLang] : null) ?? widget.audioUrl;
@@ -670,7 +716,9 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
     // Saved copy (instant) → else streamed; AAC first on phones without Opus;
     // a bundled file ('ar/audio/xxx.mp3') plays from the app.
     await NarrationSource.play(_audio,
-        url: url, fallback: fallback, closing: () => _closing);
+        url: url,
+        fallback: fallback,
+        closing: () => _closing || gen != _narrGen);
     // The student left while the audio was still loading.
     if (_closing) {
       try {

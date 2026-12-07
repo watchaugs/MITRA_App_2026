@@ -557,5 +557,11 @@
   "txt_collect_hero_cards": "Collect Hero Cards,",
   "txt_show_your_family": "Show Your Family",
   "txt_scan_your_textbook_pages_to_unlock_hero_cards_for_your_album": "Scan your textbook pages to unlock hero cards for your album. Every week, share your Hero Report with your parents on WhatsApp, Instagram, Facebook or any messaging app — your streak, lessons and new cards in one bright picture.",
-  "onb_hero_report": "Hero Report"
+  "onb_hero_report": "Hero Report",
+  "ar_narration_languages_toast": "Narration in {n} languages — tap 🌐 to switch",
+  "quiz_locked_rule": "Answer every question to finish the quiz. You can't leave midway — one try per question.",
+  "quiz_locked_tip": "Finish the quiz to leave",
+  "quiz_zoom_hint": "Pinch or double-tap to zoom · drag to look around",
+  "quiz_zoom_picture": "Zoom picture",
+  "common_close": "Close"
 }
