@@ -54,6 +54,74 @@ const _lastModuleKey = 'mp_last_module';
 const _lastActiveKey = 'mp_last_active_ymd';
 const _masteryKey = 'mp_mastery_pct';
 
+// ── One quiz, many languages ────────────────────────────────────────────────
+// A quiz's language copies (its translation set) are ONE quiz: a result,
+// unlock or saved attempt in one language counts in every language, and the
+// quiz is sent to analytics under the set's key. The map (copy id → set key)
+// is filled from the quiz list and kept on the phone, so screens that open
+// before Learn (Home, heroes) see it too.
+const _quizSetsKey = 'mp_quiz_sets'; // JSON {copyId: [setKey, language]}
+
+class QuizSets {
+  QuizSets._();
+  static SharedPreferences? _prefs;
+  static final Map<String, String> _setOf = {};
+  static final Map<String, String> _langOf = {};
+  static final Map<String, Set<String>> _copies = {};
+
+  static void _load(SharedPreferences p) {
+    if (_prefs != null) return;
+    _prefs = p;
+    try {
+      final raw = p.getString(_quizSetsKey);
+      if (raw == null || raw.isEmpty) return;
+      (jsonDecode(raw) as Map).forEach((k, v) {
+        if (v is List && v.isNotEmpty) {
+          _put('$k', '${v[0]}', v.length > 1 ? '${v[1]}' : '');
+        }
+      });
+    } catch (_) {/* unreadable → rebuilt from the next quiz list */}
+  }
+
+  static void _put(String copy, String set, String lang) {
+    _setOf[copy] = set;
+    if (lang.isNotEmpty) _langOf[copy] = lang;
+    (_copies[set] ??= <String>{}).add(copy);
+  }
+
+  /// Called with every quiz in the list: (copy id, set key, language).
+  static void register(Iterable<(String, String, String)> quizzes) {
+    var changed = false;
+    for (final (copy, set, lang) in quizzes) {
+      if (copy.isEmpty || set.isEmpty) continue;
+      if (_setOf[copy] != set || (lang.isNotEmpty && _langOf[copy] != lang)) {
+        _put(copy, set, lang);
+        changed = true;
+      }
+    }
+    final p = _prefs;
+    if (changed && p != null) {
+      final m = <String, List<String>>{
+        for (final e in _setOf.entries) e.key: [e.value, _langOf[e.key] ?? ''],
+      };
+      p.setString(_quizSetsKey, jsonEncode(m));
+    }
+  }
+
+  /// The set key for a quiz copy (the id itself when it has no translations).
+  static String keyOf(String id) => _setOf[id] ?? id;
+
+  /// The language of a quiz copy, if known.
+  static String? languageOf(String id) => _langOf[id];
+
+  /// The set key first, then every known copy (older results were saved
+  /// under the copy's own id).
+  static List<String> idsOf(String id) {
+    final key = keyOf(id);
+    return <String>{key, id, ...?_copies[key]}.toList();
+  }
+}
+
 /// Immutable snapshot of one module's progress.
 class ModuleProgress {
   final String id;
@@ -74,12 +142,19 @@ class ModuleProgress {
 
 class ModuleProgressStore {
   final SharedPreferences _prefs;
-  ModuleProgressStore(this._prefs);
+  ModuleProgressStore(this._prefs) {
+    QuizSets._load(_prefs);
+  }
 
   // ── Reads ──────────────────────────────────────────────
   int bestPct(String id) {
     if (id.isEmpty) return 0;
-    final v = _prefs.getInt(_bestKey(id)) ?? 0;
+    // Shared by all languages of the quiz (set key + any copy's old record).
+    var v = 0;
+    for (final k in QuizSets.idsOf(id)) {
+      final x = _prefs.getInt(_bestKey(k)) ?? 0;
+      if (x > v) v = x;
+    }
     return v.clamp(0, 100);
   }
 
@@ -121,7 +196,7 @@ class ModuleProgressStore {
     final pct = ((score / total) * 100).round().clamp(0, 100);
     final prev = bestPct(id);
     if (pct > prev) {
-      await _prefs.setInt(_bestKey(id), pct);
+      await _prefs.setInt(_bestKey(QuizSets.keyOf(id)), pct);
       TopicCache.instance.poke(); // a passed quiz may finish a topic
     }
   }
@@ -163,27 +238,36 @@ class ModuleProgressStore {
     List<Map<String, dynamic>>? meta, // per question: picture / sequence info
   }) async {
     if (id.isEmpty) return;
+    final k = QuizSets.keyOf(id); // one record for all languages of the quiz
     if (meta != null) {
-      await _prefs.setString(_metaKey(id), jsonEncode(meta));
+      await _prefs.setString(_metaKey(k), jsonEncode(meta));
     } else {
-      await _prefs.remove(_metaKey(id));
+      await _prefs.remove(_metaKey(k));
     }
     await _prefs.setString(
-        _ansKey(id), answers.map((e) => e == null ? '' : '$e').join(','));
-    await _prefs.setString(_correctKey(id), correct.join(','));
-    await _prefs.setString(_qtextKey(id), questionTexts.join('\u0001'));
+        _ansKey(k), answers.map((e) => e == null ? '' : '$e').join(','));
+    await _prefs.setString(_correctKey(k), correct.join(','));
+    await _prefs.setString(_qtextKey(k), questionTexts.join('\u0001'));
     await _prefs.setString(
-        _optsKey(id), options.map((o) => o.join('\u0002')).join('\u0001'));
+        _optsKey(k), options.map((o) => o.join('\u0002')).join('\u0001'));
     await _prefs.setString(
-        _explKey(id), explanations.map((e) => e ?? '').join('\u0001'));
+        _explKey(k), explanations.map((e) => e ?? '').join('\u0001'));
   }
 
-  bool hasSavedAttempt(String id) =>
-      id.isNotEmpty && (_prefs.getString(_ansKey(id)) ?? '').isNotEmpty;
+  bool hasSavedAttempt(String id) => id.isNotEmpty && _attemptKey(id) != null;
+
+  // Where this quiz's saved attempt is kept: the set key, or (older) a copy.
+  String? _attemptKey(String id) {
+    for (final k in QuizSets.idsOf(id)) {
+      if ((_prefs.getString(_ansKey(k)) ?? '').isNotEmpty) return k;
+    }
+    return null;
+  }
 
   // Returns the saved attempt for the result screen, or null if none.
-  Map<String, dynamic>? readQuizAttempt(String id) {
-    if (!hasSavedAttempt(id)) return null;
+  Map<String, dynamic>? readQuizAttempt(String quizId) {
+    final id = _attemptKey(quizId);
+    if (id == null) return null;
     final ans = (_prefs.getString(_ansKey(id)) ?? '')
         .split(',')
         .map((s) => s.isEmpty ? null : int.tryParse(s))

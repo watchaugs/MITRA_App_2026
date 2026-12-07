@@ -26,6 +26,7 @@ import '../../stores/auth_store.dart';
 import '../../services/geo_state_service.dart';
 import '../../services/achievement_engine.dart'; // ✨ Added Engine Import
 import '../../providers/tr_ext.dart';
+import '../../providers/translation_provider.dart'; // language taken
 import '../../fun/fun_cards.dart'; // markEngaged (meets the subject hero)
 import 'quiz_rounds.dart'; // picture + sequence rounds
 import '../../services/quiz_exit_lock.dart'; // no leaving mid-quiz
@@ -126,7 +127,13 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
   // ── Closing the app mid-quiz resumes it (no fresh start, no second try) ──
   // The answers given so far are saved after every answer. Reopening the quiz
   // continues at the first unanswered question; answered ones stay as given.
-  String get _progressKey => '${PrefKeys.quizInProgressPrefix}${widget.quizId}';
+  // One quiz, many languages: results, resume and analytics use the set key.
+  String get _qid => QuizSets.keyOf(widget.quizId);
+
+  String get _progressKey => '${PrefKeys.quizInProgressPrefix}$_qid';
+  // Saved before this update (under the language copy's own id).
+  String get _oldProgressKey =>
+      '${PrefKeys.quizInProgressPrefix}${widget.quizId}';
 
   Future<void> _saveProgress() async {
     if (kPresentationMode || _questions.isEmpty) return;
@@ -140,7 +147,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
             'answers': _studentAnswers,
             'score': _score,
             'responses': _mcqResponses,
-            'started': _quizStartTime.millisecondsSinceEpoch,
+            // Time spent answering so far (not wall-clock), so a resumed
+            // quiz doesn't count the time the app was closed.
+            'elapsed_s': DateTime.now().difference(_quizStartTime).inSeconds,
           }));
     } catch (_) {/* not saved: the quiz simply runs on */}
   }
@@ -149,6 +158,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_progressKey);
+      await prefs.remove(_oldProgressKey);
     } catch (_) {}
   }
 
@@ -157,7 +167,8 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
   Future<int> _restoreProgress() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_progressKey);
+      final raw =
+          prefs.getString(_progressKey) ?? prefs.getString(_oldProgressKey);
       if (raw == null) return 0;
       final m = jsonDecode(raw) as Map<String, dynamic>;
       final answers = (m['answers'] as List?) ?? const [];
@@ -178,8 +189,11 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
       _mcqResponses.addAll(((m['responses'] as List?) ?? const [])
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e)));
-      final started = (m['started'] as num?)?.toInt();
-      if (started != null) {
+      final spent = (m['elapsed_s'] as num?)?.toInt();
+      final started = (m['started'] as num?)?.toInt(); // saved before update
+      if (spent != null && spent >= 0) {
+        _quizStartTime = DateTime.now().subtract(Duration(seconds: spent));
+      } else if (started != null) {
         _quizStartTime = DateTime.fromMillisecondsSinceEpoch(started);
       }
       return done;
@@ -283,7 +297,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
     final timeMs = DateTime.now().difference(_questionStartTime).inMilliseconds;
     final q = _questions[_current];
     final isCorrect = idx == q.correctAnswerIndex;
-    if (_current == 0) markEngaged(ref, widget.quizId);
+    if (_current == 0) markEngaged(ref, _qid);
     setState(() {
       _selected = idx;
       _answered = true;
@@ -342,7 +356,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
       // attempts and sends them together, once a day.
       final user = ref.read(currentUserProvider);
       unawaited(QuizOfflineDb.instance.recordAttempt(
-        quizId: widget.quizId,
+        quizId: _qid, // one quiz across languages
         studentId: user?.id ?? 'anonymous',
         state: user?.assignedState ?? '',
         district: user?.assignedDistrict ?? '',
@@ -352,21 +366,22 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
         questionsAttempted: _questions.length,
         correctAnswers: _score,
         timeTakenSecs: durationSeconds,
-        appLanguage: user?.languagePreference ?? 'en',
+        appLanguage: QuizSets.languageOf(widget.quizId) ??
+            ref.read(translationProvider).langCode,
       ));
 
       // Gating: keep the BEST percentage for this module (quizId == module id).
       // 100% unlocks the next module in the Learn list. This is device-local;
       // the raw attempt above already syncs to the cloud via the batch service.
       final mps = ref.read(moduleProgressStoreProvider);
-      unawaited(mps.recordQuiz(widget.quizId, _score, _questions.length));
+      unawaited(mps.recordQuiz(_qid, _score, _questions.length));
 
       // Analytics-grade telemetry → quiz_attempts + sessions (Excel + PPT).
       final telemetry = ref.read(telemetryServiceProvider);
       unawaited(telemetry?.logQuizSubmit(
-            quizId: widget.quizId,
-            quizTitle:
-                widget.quizId, // title not held on screen; id is the stable key
+            quizId: _qid, // one quiz across languages
+            quizTitle: _qid, // title not held on screen; id is the stable key
+            quizLanguage: QuizSets.languageOf(widget.quizId),
             correctAnswers: _score,
             totalQuestions: _questions.length,
             durationSeconds: durationSeconds,
@@ -376,7 +391,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
           Future.value());
       // Persist the attempt so a passed quiz re-opens in review (no re-answering).
       unawaited(mps.saveQuizAttempt(
-        id: widget.quizId,
+        id: _qid,
         answers: _studentAnswers,
         correct: _questions.map((q) => q.correctAnswerIndex).toList(),
         questionTexts: _questions.map((q) => q.questionText).toList(),
@@ -392,7 +407,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
 
       if (percentageScore >= 60.0) {
         unawaited(ref.read(achievementEngineProvider).recordQuizPass(
-              widget.quizId,
+              _qid,
               perfectScore: isPerfect,
             ));
       }

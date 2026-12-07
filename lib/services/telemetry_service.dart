@@ -351,10 +351,13 @@ class TelemetryService {
     required int durationSeconds,
     required bool completed,
     List<Map<String, dynamic>>? mcqResponses,
+    String? quizLanguage, // the language copy taken (quiz_id is the set)
   }) async {
     final scorePct = totalQuestions > 0 ? correctAnswers / totalQuestions : 0.0;
     await _write('quiz_attempts', {
       ..._context.toBaseEventJson(),
+      if (quizLanguage != null && quizLanguage.isNotEmpty)
+        'quiz_language': quizLanguage,
       'event_type': 'quiz_submit',
       'quiz_id': quizId,
       'quiz_title': quizTitle,

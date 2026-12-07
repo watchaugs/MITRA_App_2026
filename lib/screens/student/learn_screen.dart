@@ -353,6 +353,15 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
                   // this class's quiz, whatever class its own record says.
                   final treeSubject =
                       _treeSubjectByQuiz(arCatalog, arBySubject, myClass);
+                  // Every language copy → its quiz set (shared results).
+                  QuizSets.register([
+                    for (final q in quizzes)
+                      (
+                        q.id,
+                        q.groupKey,
+                        q.languageTag == 'all' ? '' : q.languageTag
+                      ),
+                  ]);
                   // One language per quiz (theirs, else English).
                   final filteredQuizzes =
                       quizzesForLang(quizzes, currentLang).where((q) {
