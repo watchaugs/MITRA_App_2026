@@ -27,6 +27,7 @@ import '../../theme/theme_provider.dart';
 import '../../services/http_clients.dart';
 import '../../services/progress_sync_service.dart';
 import '../../constants/pref_keys.dart'; // A5: shared key names
+import '../../services/otp_funnel.dart'; // anonymous sign-in step counts
 //import '../../theme/theme_provider.dart';
 
 enum _LoginStep { phone, otp }
@@ -66,6 +67,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   bool _readingSms = false;
   // Set when the circle opened the SMS app; on return, paste a copied OTP.
   bool _openedSmsApp = false;
+  // How the code got into the boxes (sign-in funnel): autoread / pasted /
+  // keyboard (Gboard suggestion) / auto (Android); null = typed by hand.
+  String? _otpHow;
   // First 30 s after the OTP is sent the circle stays locked: the student
   // watches for the "Allow" pop-up instead of leaving MITRA. If MITRA is in
   // the background when the SMS lands, Android may block that pop-up.
@@ -116,7 +120,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
       if (text == null || text.length > 300) return;
       final code = RegExp(r'(?<!\d)\d{6}(?!\d)').firstMatch(text)?.group(0);
-      if (code != null && mounted) _fillOtp(code);
+      if (code != null && mounted) {
+        OtpFunnel.step('code_pasted');
+        _otpHow = 'pasted';
+        _fillOtp(code);
+      }
     } catch (_) {/* clipboard not readable: student types the code */}
   }
 
@@ -194,9 +202,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 ?.group(0);
       }
       if (code != null) {
+        OtpFunnel.step('autoread_allowed');
+        _otpHow = 'autoread';
         setState(() => _status = null);
         _fillOtp(code);
       } else if (_step == _LoginStep.otp) {
+        OtpFunnel.step('autoread_no_code'); // pop-up denied or timed out
         // No code (pop-up denied, expired or failed): unlock the circle.
         _unlockCircle();
         setState(() => _status = ref.trNow('auth_open_sms_hint',
@@ -267,6 +278,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           'Checking this phone… a security page may open for a few seconds.');
     });
 
+    OtpFunnel.step(resend ? 'code_resent' : 'code_requested');
+    _otpHow = null;
     // Listen BEFORE the SMS is sent (see _listenForSms).
     unawaited(_listenForSms());
 
@@ -284,6 +297,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         verificationCompleted: (PhoneAuthCredential credential) async {
           // Android read the SMS itself: show the code, then sign in.
           SmartAuth.instance.removeUserConsentApiListener();
+          _otpHow = 'auto';
           final sms = credential.smsCode;
           if (mounted && sms != null && sms.length == 6) {
             for (var i = 0; i < 6; i++) {
@@ -300,8 +314,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           try {
             final userCred =
                 await FirebaseAuth.instance.signInWithCredential(credential);
+            OtpFunnel.step('verified', reason: 'auto');
             await _saveUserAndNavigate(userCred.user!);
-          } catch (_) {
+          } catch (e) {
+            OtpFunnel.step('verify_failed', reason: OtpFunnel.reasonOf(e));
             if (!mounted) return;
             setState(() {
               _loading = false;
@@ -310,6 +326,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           }
         },
         verificationFailed: (FirebaseAuthException e) {
+          OtpFunnel.step('send_failed', reason: OtpFunnel.reasonOf(e));
           SmartAuth.instance.removeUserConsentApiListener();
           if (!mounted) return;
           setState(() {
@@ -321,6 +338,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               _phoneAuthError(e));
         },
         codeSent: (String verificationId, int? resendToken) {
+          OtpFunnel.step('code_sent');
           if (!mounted) return;
           setState(() {
             _verificationId = verificationId;
@@ -345,6 +363,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         },
       );
     } catch (e) {
+      OtpFunnel.step('send_failed', reason: OtpFunnel.reasonOf(e));
       SmartAuth.instance.removeUserConsentApiListener();
       if (!mounted) return;
       setState(() {
@@ -415,6 +434,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     }
 
     setState(() => _loading = true);
+    final how = _otpHow ?? 'typed';
+    if (how == 'typed') OtpFunnel.step('code_typed');
 
     try {
       PhoneAuthCredential credential = PhoneAuthProvider.credential(
@@ -424,8 +445,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
       final UserCredential userCred =
           await FirebaseAuth.instance.signInWithCredential(credential);
+      OtpFunnel.step('verified', reason: how);
       await _saveUserAndNavigate(userCred.user!);
     } catch (e) {
+      OtpFunnel.step('verify_failed', reason: OtpFunnel.reasonOf(e));
+      _otpHow = null; // a retyped code counts as typed
       if (!mounted) return;
       setState(() => _loading = false);
       _showError(
@@ -1024,6 +1048,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         onChanged: (val) {
                           if (i == 0 && val.length > 1) {
                             if (val.length == 6) {
+                              _otpHow ??= 'keyboard';
                               _fillOtp(val);
                               return;
                             }
