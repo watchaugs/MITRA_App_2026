@@ -201,7 +201,9 @@ class QuizZoomButton extends ConsumerWidget {
               shape: BoxShape.circle,
               border: Border.all(color: Colors.white70),
             ),
-            child: const Icon(Icons.zoom_in, size: 20, color: Colors.white),
+            // Icons.pinch: zoom_in isn't in release 1.0.6+7's icon font, so a
+            // patch can't show it (blank button). Back to zoom_in at the next release.
+            child: const Icon(Icons.pinch, size: 20, color: Colors.white),
           ),
         ),
       ),
