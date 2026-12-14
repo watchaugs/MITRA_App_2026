@@ -294,8 +294,8 @@ void _keepTopicsOnPhone(Ref ref, ArCatalog cat) {
   }
 }
 
-/// Every file a lesson plays from: the model this phone uses, page video,
-/// page target + image, and the narration in [langs] (Opus or AAC).
+/// Every file a lesson plays from: both 3D models, page video, page target +
+/// image, and the narration in [langs] (Opus or AAC).
 List<String> _topicFiles(
     ArCatalog cat, String id, Set<String> langs, bool opus) {
   final out = <String>[];
@@ -304,11 +304,11 @@ List<String> _topicFiles(
     if (v != null && v.startsWith('http') && !out.contains(v)) out.add(v);
   }
 
-  final nativeGlb = cat.nativeGlbById[id] ?? '';
   final mind = cat.mindById[id] ?? '';
-  add(nativeGlb);
-  // The Draco model is used when there is no native one, and by page scan.
-  if (nativeGlb.isEmpty || mind.isNotEmpty) add(cat.glbById[id]);
+  // Both models, on every phone: _native.glb for floor AR / native page scan,
+  // _lite.glb for the 3D viewer and the web page scan.
+  add(cat.nativeGlbById[id]);
+  add(cat.glbById[id]);
   add(cat.videoById[id]);
   add(mind);
   add(cat.targetImageById[id]);

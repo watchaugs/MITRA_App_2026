@@ -10,6 +10,8 @@
 // native side to trigger the install (ArCoreApk.requestInstall), then route to
 // native AR.
 // ═══════════════════════════════════════════════════════════════════════════
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +21,8 @@ import 'ar_room_screen.dart';
 import 'ar_viewer_screen.dart';
 import 'ar_marker_screen.dart';
 import 'ar_image_anchor_screen.dart';
+import 'narration_source.dart'; // narration downloads while AR support is checked
+import '../../providers/translation_provider.dart';
 import 'package:lottie/lottie.dart';
 import '../../packs/pack_lottie.dart'; // a pack can replace the globe
 import '../../theme/theme_provider.dart';
@@ -78,7 +82,26 @@ class _ArEntryScreenState extends ConsumerState<ArEntryScreen> {
   @override
   void initState() {
     super.initState();
+    _prefetchNarration();
     _decide();
+  }
+
+  // Start the narration download now, while ARCore is checked and the student
+  // picks AR or 3D, so it is on the phone before the model appears.
+  void _prefetchNarration() {
+    final audios = widget.audios ?? const <String, String>{};
+    final aac = widget.audiosAac ?? const <String, String>{};
+    final single = widget.audioUrl?.trim();
+    if (audios.isEmpty && aac.isEmpty && (single == null || single.isEmpty)) {
+      return;
+    }
+    String? first;
+    try {
+      first = NarrationSource.startLanguage({...audios.keys, ...aac.keys},
+          appLang: ref.read(translationProvider).langCode, stateLang: '');
+    } catch (_) {}
+    unawaited(
+        NarrationSource.prefetch(audios, aac, single: single, first: first));
   }
 
   Future<void> _decide() async {

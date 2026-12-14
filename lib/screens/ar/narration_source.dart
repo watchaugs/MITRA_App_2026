@@ -13,7 +13,14 @@
 //     only if that fails streams the file as before;
 //   • phones older than Android 10 can't play Opus, so they get the AAC copy
 //     first instead of failing on Opus and only then trying AAC.
+//   • a copy already on the phone plays at once, in either format;
+//   • a file the server refuses (4xx) is never streamed — streaming it fails
+//     too, slowly — the other format is used instead, and prefetch() fetches
+//     that other format when the first one can't be had;
+//   • the other languages download two at a time, after the one that plays.
 // Downloads follow the home-state rule (TerritoryGate.syncAllowed).
+// (Until 14-Dec-2026 the server refused every .opus file with 400, so each
+// narration first failed on Opus, then waited for the AAC — 15-20 s.)
 // ═══════════════════════════════════════════════════════════════════════════
 import 'dart:async';
 import 'dart:convert';
@@ -35,11 +42,15 @@ class NarrationSource {
 
   static final Dio _dio = HttpClients.download; // shared (A4)
   static final Map<String, Future<String?>> _inflight = {};
+  // Files the server refused (HTTP 4xx) this session: never streamed.
+  static final Set<String> _refused = {};
   static Directory? _dir;
   static bool? _opus;
 
-  /// How long play() waits for the saved copy before streaming instead.
-  static const Duration _wait = Duration(seconds: 8);
+  /// How long play() waits for a download in progress before streaming
+  /// instead. A narration is one small file, so this is only reached when the
+  /// network has stalled; streaming the same file is never quicker.
+  static const Duration _wait = Duration(seconds: 15);
 
   /// Ogg-Opus plays on Android 10 (API 29) and newer.
   static Future<bool> opusOk() async {
@@ -73,6 +84,19 @@ class NarrationSource {
     return '${md5.convert(utf8.encode(url))}$ext';
   }
 
+  /// The copy of [url] already on the phone, or null — no download.
+  static Future<String?> saved(String url) async {
+    if (!url.startsWith('http')) return null;
+    try {
+      final kept = await TopicCache.instance.pathFor(url);
+      if (kept != null) return kept;
+      final d = await _cacheDir();
+      final f = File('${d.path}/${_fileName(url)}');
+      if (f.existsSync() && f.lengthSync() > 0) return f.path;
+    } catch (_) {}
+    return null;
+  }
+
   /// The saved copy of [url] (downloaded once), or null if it can't be had.
   static Future<String?> local(String url) {
     if (!url.startsWith('http')) return Future.value(null);
@@ -88,17 +112,22 @@ class NarrationSource {
 
   static Future<String?> _fetch(String url) async {
     try {
-      final kept = await TopicCache.instance.pathFor(url);
-      if (kept != null) return kept;
+      final have = await saved(url);
+      if (have != null) return have;
+      if (_refused.contains(url)) return null;
+      if (!TerritoryGate.syncAllowed) return null;
       final d = await _cacheDir();
       final f = File('${d.path}/${_fileName(url)}');
-      if (f.existsSync() && f.lengthSync() > 0) return f.path;
-      if (!TerritoryGate.syncAllowed) return null;
       final part = File('${f.path}.part');
       await _dio.download(url, part.path);
       if (!part.existsSync() || part.lengthSync() == 0) return null;
       await part.rename(f.path);
       return f.path;
+    } on DioException catch (e) {
+      final code = e.response?.statusCode ?? 0;
+      if (code >= 400 && code < 500) _refused.add(url); // e.g. 400 / 404
+      debugPrint('🔊 Narration download failed ($code): $url');
+      return null;
     } catch (e) {
       debugPrint('🔊 Narration download failed: $e');
       return null;
@@ -115,27 +144,43 @@ class NarrationSource {
     String? first,
   }) async {
     final useOpus = await opusOk();
-    String? pick(String lang) {
+    // The phone's format first, the other format as its fallback.
+    List<String> pair(String lang) {
       final o = opus[lang], a = aac[lang];
-      final p = useOpus ? (o ?? a) : (a ?? o);
-      return (p != null && p.isNotEmpty) ? p : null;
+      return [
+        for (final u in useOpus ? [o, a] : [a, o])
+          if (u != null && u.trim().isNotEmpty) u.trim(),
+      ];
     }
 
-    final lead = first != null ? pick(first) : null;
-    if (lead != null) {
-      try {
-        await local(lead);
-      } catch (_) {}
+    // One playable copy of a language: its fallback only if the first fails.
+    Future<void> fetchLang(List<String> urls) async {
+      for (final u in urls) {
+        try {
+          if (await local(u) != null) return;
+        } catch (_) {}
+      }
     }
-    final urls = <String>{};
-    if (single != null && single.startsWith('http')) urls.add(single);
-    for (final lang in {...opus.keys, ...aac.keys}) {
-      final p = pick(lang);
-      if (p != null) urls.add(p);
+
+    final langs = <String>{...opus.keys, ...aac.keys}.toList();
+    if (first != null && langs.remove(first)) {
+      await fetchLang(pair(first)); // the language that plays at launch
     }
-    for (final u in urls) {
-      unawaited(local(u));
+    final jobs = <List<String>>[
+      if (single != null && single.startsWith('http')) [single],
+      for (final l in langs) pair(l),
+    ];
+    // The rest in the background, two at a time, so they never crowd out the
+    // 3D model on a slow network. A language switched to before its turn is
+    // fetched at once by play().
+    var next = 0;
+    Future<void> worker() async {
+      while (next < jobs.length) {
+        await fetchLang(jobs[next++]);
+      }
     }
+
+    unawaited(Future.wait([worker(), worker()]));
   }
 
   /// The language narration starts in: the app's language at this moment,
@@ -153,8 +198,9 @@ class NarrationSource {
     return keys.first;
   }
 
-  /// Plays [url] (the Opus file) or [fallback] (AAC) on [player]: the saved
-  /// copy when it is ready within a few seconds, else streams as before.
+  /// Plays [url] (the Opus file) or [fallback] (AAC) on [player]: a copy
+  /// already on the phone at once (either format), else the download in
+  /// progress, else streams as before — never a file the server refused.
   /// [closing] stops it when the student has left the screen.
   static Future<void> play(
     AudioPlayer player, {
@@ -172,15 +218,29 @@ class NarrationSource {
       url,
       if (useOpus && aac != null) aac,
     ];
+    // A copy already on the phone plays at once, whichever format it is.
+    final ready = <String, String>{};
     for (final u in order) {
+      final p = await saved(u);
+      if (p != null) ready[u] = p;
+    }
+    final tries = [
+      ...order.where(ready.containsKey),
+      ...order.where((u) => !ready.containsKey(u)),
+    ];
+    for (final u in tries) {
       if (closing()) return;
-      String? path;
-      try {
-        path = await local(u).timeout(_wait, onTimeout: () => null);
-      } catch (_) {
-        path = null;
+      if (_refused.contains(u)) continue; // the server refuses it: next format
+      String? path = ready[u];
+      if (path == null) {
+        try {
+          path = await local(u).timeout(_wait, onTimeout: () => null);
+        } catch (_) {
+          path = null;
+        }
       }
       if (closing()) return;
+      if (path == null && _refused.contains(u)) continue;
       try {
         await player.stop();
         if (closing()) return;

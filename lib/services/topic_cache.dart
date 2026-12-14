@@ -8,18 +8,23 @@
 //   "Finished" = the AR lesson was watched AND its linked quiz was passed
 //   (a lesson with no linked quiz is finished once watched).
 //
-// REMOVAL: when a finished topic falls out of the "last 3", it is removed
-// (oldest finished first). A topic that is not finished is NEVER removed while
-// it is still in the student's lesson list. A topic the dashboard withdrew
-// (no longer in the list) is removed.
+// REMOVAL (FIFO — first downloaded, first removed): the finished topics kept
+// are the 3 DOWNLOADED most recently; when a 4th arrives, the one downloaded
+// earliest is removed. A finished topic never saved on the phone ranks by when
+// it was finished. A topic that is not finished is NEVER removed while it is
+// still in the student's lesson list. A topic the dashboard withdrew (no
+// longer in the list) is removed.
 //
-// WHAT IS KEPT per topic: the 3D model (the one this phone uses), the page
-// video, the page target (.mind) and page image, and the narration in the
-// student's languages (state language, app language, English). Quizzes are
-// already kept offline by the quiz pack.
+// WHAT IS KEPT per topic: BOTH 3D models (_native.glb for floor AR and page
+// scan on ARCore phones, _lite.glb for the 3D viewer and the web page scan),
+// the page video, the page target (.mind) and page image, and the narration
+// in the student's languages (state language, app language, English).
+// Quizzes are already kept offline by the quiz pack.
 //
 // Downloads run on any network, one file at a time, in the background, and
-// only in the home state (TerritoryGate.syncAllowed). Each AR screen asks
+// only in the home state (TerritoryGate.syncAllowed). They pause while the
+// phone has less than 500 MB free, and resume at the next check (Learn
+// opened, a lesson watched or a quiz passed). Each AR screen asks
 // pathFor(url) first and plays the saved copy; if there is none it streams as
 // before, so nothing breaks when a file is missing.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -29,6 +34,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart'; // free storage (mitra/device)
 import 'package:path_provider/path_provider.dart';
 
 import 'territory_service.dart'; // TerritoryGate (home-state rule)
@@ -50,11 +56,18 @@ class TopicCache {
   /// Finished topics kept for revisit, per subject.
   static const int behind = 3;
 
+  /// Background downloads pause while the phone has less than this free.
+  static const int minFreeBytes = 500 * 1024 * 1024;
+  static const MethodChannel _device = MethodChannel('mitra/device');
+
   Directory? _dir;
   Future<void>? _loading;
   final Map<String, String> _files = {}; // remote URL → file name
   final Map<String, List<String>> _topics = {}; // kept topic id → its URLs
   final Map<String, int> _doneAt = {}; // topic id → when it was finished
+  // topic id → when its first file was saved (FIFO order). Kept after the
+  // topic is removed, so a removed topic doesn't come back as "new".
+  final Map<String, int> _gotAt = {};
 
   Map<String, List<CacheTopic>>? _plan; // subject → lessons in map order
   bool Function(String id)? _isDone;
@@ -75,7 +88,7 @@ class TopicCache {
       if (!idx.existsSync()) return;
       final m = jsonDecode(await idx.readAsString());
       if (m is! Map) return;
-      final f = m['files'], t = m['topics'], d = m['done'];
+      final f = m['files'], t = m['topics'], d = m['done'], g = m['got'];
       if (f is Map) {
         f.forEach((k, v) {
           if (File('${dir.path}/$v').existsSync()) _files['$k'] = '$v';
@@ -89,6 +102,11 @@ class TopicCache {
       if (d is Map) {
         d.forEach((k, v) {
           if (v is int) _doneAt['$k'] = v;
+        });
+      }
+      if (g is Map) {
+        g.forEach((k, v) {
+          if (v is int) _gotAt['$k'] = v;
         });
       }
     } catch (e) {
@@ -105,6 +123,7 @@ class TopicCache {
         'files': _files,
         'topics': _topics,
         'done': _doneAt,
+        'got': _gotAt,
       }));
       await tmp.rename('${dir.path}/index.json');
     } catch (e) {
@@ -197,7 +216,9 @@ class TopicCache {
           if (next.length < ahead) next.add(t);
         }
       }
-      done.sort((a, b) => (_doneAt[b.id] ?? 0).compareTo(_doneAt[a.id] ?? 0));
+      // FIFO: newest download first; the earliest download falls out first.
+      int rank(CacheTopic t) => _gotAt[t.id] ?? _doneAt[t.id] ?? 0;
+      done.sort((a, b) => rank(b).compareTo(rank(a)));
       nextBySubject.add(next);
       doneBySubject.add(done.take(behind).toList());
     }
@@ -241,19 +262,57 @@ class TopicCache {
     await _save();
 
     // ── Downloads ───────────────────────────────────────────────────────────
+    if (all.isNotEmpty) {
+      _gotAt.removeWhere((id, _) => !all.containsKey(id)); // withdrawn
+    }
     for (final t in wanted.values) {
       _topics[t.id] = t.urls;
       for (final url in t.urls) {
         if (_again) return; // a newer plan arrived → restart with it
         if (!TerritoryGate.syncAllowed) return; // only from the home state
         if (await pathFor(url) != null) continue;
+        if (!await _roomFor(dir)) {
+          debugPrint('📦 TopicCache: under 500 MB free — downloads paused');
+          await _save();
+          return;
+        }
         final name = _nameFor(url);
         if (await _download(url, File('${dir.path}/$name'))) {
           _files[url] = name;
+          _gotAt.putIfAbsent(t.id, () => DateTime.now().millisecondsSinceEpoch);
         }
       }
       await _save();
     }
+  }
+
+  /// True unless the phone is known to have less than [minFreeBytes] free.
+  Future<bool> _roomFor(Directory dir) async {
+    final free = await _freeBytes(dir.path);
+    return free == null || free >= minFreeBytes;
+  }
+
+  /// Free bytes on the storage holding [path], or null if it can't be read.
+  /// The app's own check (mitra/device 'freeBytes') where the installed build
+  /// has it; otherwise Android's `df`.
+  Future<int?> _freeBytes(String path) async {
+    try {
+      final v = await _device.invokeMethod<int>('freeBytes', {'path': path});
+      if (v != null && v >= 0) return v;
+    } catch (_) {} // a build without the native check
+    try {
+      final r = await Process.run('df', ['-k', path]);
+      if (r.exitCode == 0) {
+        // Filesystem  1K-blocks  Used  Available  Use%  Mounted on
+        final last = '${r.stdout}'.trim().split('\n').last.trim();
+        final cols = last.split(RegExp(r'\s+'));
+        if (cols.length >= 4) {
+          final kb = int.tryParse(cols[3]);
+          if (kb != null) return kb * 1024;
+        }
+      }
+    } catch (_) {}
+    return null; // unknown → downloads are not blocked
   }
 
   Future<bool> _download(String url, File dest) async {
@@ -271,8 +330,7 @@ class TopicCache {
       var got = 0;
       final sink = part.openWrite();
       try {
-        await for (final chunk
-            in res.timeout(const Duration(seconds: 30))) {
+        await for (final chunk in res.timeout(const Duration(seconds: 30))) {
           sink.add(chunk);
           got += chunk.length;
         }
