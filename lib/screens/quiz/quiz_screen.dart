@@ -29,6 +29,7 @@ import '../../providers/tr_ext.dart';
 import '../../providers/translation_provider.dart'; // language taken
 import '../../fun/fun_cards.dart'; // markEngaged (meets the subject hero)
 import 'quiz_rounds.dart'; // picture + sequence rounds
+import '../../widgets/math_text.dart'; // x², H₂O, fractions, roots
 import '../../services/quiz_exit_lock.dart'; // no leaving mid-quiz
 
 class QuizScreen extends ConsumerStatefulWidget {
@@ -278,9 +279,9 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
     ),
     const QuizQuestion(
       questionText: 'What is the chemical formula for water?',
-      options: ['CO2', 'H2O2', 'H2O', 'NaCl'],
+      options: ['CO₂', 'H₂O₂', 'H₂O', 'NaCl'],
       correctAnswerIndex: 2,
-      explanation: 'Water is made of 2 hydrogen atoms and 1 oxygen atom — H2O.',
+      explanation: 'Water is made of 2 hydrogen atoms and 1 oxygen atom — H₂O.',
     ),
     const QuizQuestion(
       questionText: 'How many planets are in our solar system?',
@@ -643,7 +644,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
                                         ]),
                                       ),
                                     ),
-                                  Text(
+                                  MathText(
                                     q.questionText,
                                     style: const TextStyle(
                                         fontFamily: 'Baloo2',
@@ -799,7 +800,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
                                         ),
                                         const SizedBox(width: 12),
                                         Expanded(
-                                          child: Text(
+                                          child: MathText(
                                             q.options[i],
                                             style: TextStyle(
                                               fontFamily: 'Mukta',
@@ -856,7 +857,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
                                                 size: 64),
                                             const SizedBox(height: 16),
                                             if (q.explanation != null)
-                                              Text(
+                                              MathText(
                                                 q.explanation!,
                                                 textAlign: TextAlign.center,
                                                 style: const TextStyle(

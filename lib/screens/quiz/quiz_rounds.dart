@@ -15,6 +15,7 @@ import '../../constants/colors.dart';
 import '../../models/quiz_model.dart';
 import '../../providers/tr_ext.dart';
 import '../../stores/quiz_pack_store.dart';
+import '../../widgets/math_text.dart'; // x², H₂O, fractions, roots
 
 /// A quiz picture: the saved copy when there is one, else the network.
 class QuizImage extends StatelessWidget {
@@ -151,7 +152,7 @@ class _QuizImageZoomState extends ConsumerState<_QuizImageZoom> {
             bottom: 12,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               if (widget.caption.trim().isNotEmpty)
-                Text(widget.caption.trim(),
+                MathText(widget.caption.trim(),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                         fontFamily: 'Mukta',
@@ -268,7 +269,9 @@ class PictureOptions extends StatelessWidget {
         final hasImg = img.isNotEmpty;
         return Semantics(
           button: true,
-          label: caption.isNotEmpty ? caption : String.fromCharCode(65 + i),
+          label: caption.isNotEmpty
+              ? mathPlain(caption)
+              : String.fromCharCode(65 + i),
           child: GestureDetector(
             onTap: answered ? null : () => onTap(i),
             onLongPress: hasImg
@@ -304,7 +307,7 @@ class PictureOptions extends StatelessWidget {
                                   alignment: Alignment.center,
                                   padding:
                                       const EdgeInsets.fromLTRB(10, 32, 10, 10),
-                                  child: Text(caption,
+                                  child: MathText(caption,
                                       textAlign: TextAlign.center,
                                       maxLines: 5,
                                       overflow: TextOverflow.ellipsis,
@@ -352,7 +355,7 @@ class PictureOptions extends StatelessWidget {
                   if (hasCaptions && hasImg)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
-                      child: Text(caption,
+                      child: MathText(caption,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
@@ -494,7 +497,7 @@ class _SequenceBoardState extends ConsumerState<SequenceBoard> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(text,
+                child: MathText(text,
                     style: TextStyle(
                         fontFamily: 'Mukta',
                         fontWeight: FontWeight.w500,

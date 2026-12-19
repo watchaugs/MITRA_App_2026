@@ -120,6 +120,23 @@ class QuizSets {
     final key = keyOf(id);
     return <String>{key, id, ...?_copies[key]}.toList();
   }
+
+  /// The copy of [id]'s quiz in [lang] (else the English copy), or null when
+  /// no such copy is known. Lets a finished attempt be shown in the CURRENT
+  /// app language, whichever language it was taken in.
+  static String? copyIn(String id, String lang) {
+    final copies = _copies[keyOf(id)];
+    if (copies == null || copies.isEmpty) return null;
+    String? find(String l) {
+      for (final c in copies) {
+        if ((_langOf[c] ?? '').toLowerCase() == l) return c;
+      }
+      return null;
+    }
+
+    final want = lang.trim().toLowerCase();
+    return (want.isEmpty ? null : find(want)) ?? find('en');
+  }
 }
 
 /// Immutable snapshot of one module's progress.

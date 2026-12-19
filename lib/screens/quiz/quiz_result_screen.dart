@@ -12,8 +12,48 @@ import '../../widgets/language_alphabet_background.dart';
 import '../../constants/colors.dart';
 import '../../models/quiz_model.dart';
 import '../../stores/module_progress_store.dart';
+import '../../stores/quiz_pack_store.dart'; // the quiz's other language copies
+import '../../providers/translation_provider.dart'; // current app language
 import '../../packs/pack_lottie.dart'; // Lottie, or a pack's replacement
 import 'quiz_rounds.dart'; // QuizImage for picture-round answers
+import '../../widgets/math_text.dart'; // x², H₂O, fractions, roots
+
+/// The same quiz in [lang] (its language copy, read from the on-device quiz
+/// pack: no network), or null when that copy isn't known or isn't in the pack.
+final _quizInLangProvider = FutureProvider.autoDispose
+    .family<List<QuizQuestion>?, (String, String)>((ref, key) async {
+  final (quizId, lang) = key;
+  final copy = QuizSets.copyIn(quizId, lang);
+  if (copy == null) return null;
+  final qs = await ref.read(quizPackStoreProvider).questionsFor(copy);
+  return qs.isEmpty ? null : qs;
+});
+
+/// [recorded] with each question's text, options and explanation taken from
+/// [shown] (the copy in the current app language). The student's answers, the
+/// correct index, round type and pictures stay as recorded. Any mismatch keeps
+/// the recorded question, so a copy edited on its own never shows wrong text.
+List<QuizQuestion> _inAppLanguage(
+    List<QuizQuestion> recorded, List<QuizQuestion>? shown) {
+  if (shown == null || shown.length != recorded.length) return recorded;
+  return [
+    for (int i = 0; i < recorded.length; i++)
+      if (shown[i].kind == recorded[i].kind &&
+          shown[i].correctAnswerIndex == recorded[i].correctAnswerIndex &&
+          shown[i].options.length == recorded[i].options.length)
+        QuizQuestion(
+          questionText: shown[i].questionText,
+          options: shown[i].options,
+          correctAnswerIndex: recorded[i].correctAnswerIndex,
+          explanation: shown[i].explanation,
+          kind: recorded[i].kind,
+          questionImage: recorded[i].questionImage,
+          optionImages: recorded[i].optionImages,
+        )
+      else
+        recorded[i],
+  ];
+}
 
 class QuizResultScreen extends ConsumerWidget {
   final int score;
@@ -37,6 +77,12 @@ class QuizResultScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Rounded the same way the progress store records it, so the gate agrees.
     final pct = total > 0 ? (score / total * 100).round() : 0;
+
+    // The review follows the CURRENT app language: the quiz's copy in that
+    // language supplies the text; answers and score stay as recorded.
+    final lang = ref.watch(translationProvider).langCode;
+    final shown = _inAppLanguage(
+        questions, ref.watch(_quizInLangProvider((quizId, lang))).valueOrNull);
 
     // ✨ Mastery Gate Logic: the dashboard's quiz mastery % (100 by default).
     final masteryPct = ref.watch(moduleProgressStoreProvider).masteryPct;
@@ -280,8 +326,8 @@ class QuizResultScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: MitraSpacing.md),
 
-                  ...List.generate(questions.length, (i) {
-                    final q = questions[i];
+                  ...List.generate(shown.length, (i) {
+                    final q = shown[i];
                     final studentAns = studentAnswers[i];
                     final isCorrect = studentAns == q.correctAnswerIndex;
                     return _ReviewItem(
@@ -415,7 +461,7 @@ class _ReviewItemState extends ConsumerState<_ReviewItem> {
                 // Expanded body.
                 if (_expanded) ...[
                   const SizedBox(height: 10),
-                  Text(
+                  MathText(
                     q.questionText,
                     style: const TextStyle(
                       fontFamily: 'Mukta',
@@ -447,7 +493,7 @@ class _ReviewItemState extends ConsumerState<_ReviewItem> {
                               color: MitraColors.indigoLight, size: 14),
                           const SizedBox(width: 6),
                           Expanded(
-                            child: Text(
+                            child: MathText(
                               q.explanation!,
                               style: const TextStyle(
                                 fontFamily: 'Mukta',
@@ -560,7 +606,7 @@ class _ReviewAnswerRow extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: Text(
+          child: MathText(
             answer,
             style: TextStyle(
               fontFamily: 'Mukta',
