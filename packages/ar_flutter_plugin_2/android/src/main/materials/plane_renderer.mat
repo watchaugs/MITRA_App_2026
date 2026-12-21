@@ -1,0 +1,75 @@
+// MITRA floor mesh (M3): saffron dots on the detected floor, no border.
+//
+// Replaces SceneView 4.30's own "AR Core Plane Material" (same name and
+// parameters, so SceneView's PlaneRenderer uses it unchanged). SceneView's
+// grid is capped at 20% opacity in a pale blue-white and is hard to see; this
+// draws saffron dots about 12.5 cm apart, ~92% opaque, each with a thin dark
+// ring so they show on light floors too. The pattern fades out softly where
+// the detected floor ends (no outline). Far away, where a dot would be only a
+// few pixels, the dots blend into an even saffron tint instead of shimmering.
+//
+// Built with matc 1.72.1 (the Filament version SceneView 4.30 uses):
+//   matc --optimize-size -p mobile -a opengl -a vulkan -o plane_renderer.filamat plane_renderer.mat
+// Parameters (kept because SceneView's PlaneRenderer sets all three):
+//   texture  - not sampled (SceneView's own shader doesn't sample it either)
+//   color    - not used: the dots are always saffron
+//   uvScale  - local plane X/Z → grid cells (SceneView sets 4 per metre)
+material {
+    name : "AR Core Plane Material",
+    "parameters": [
+        { "type": "sampler2d", "name": "texture" },
+        { "type": "float3", "name": "color" },
+        { "type": "float2", "name": "uvScale" }
+    ],
+    "variables" : [ "texCoordsAlpha" ],
+    "requires" : [ "position" ],
+    shadingModel : unlit,
+    "blending": "transparent"
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        float3 pos = getPosition().xyz;
+        // Y holds the edge ramp: 0 on the plane's outline, 1 about 20 cm inside.
+        material.texCoordsAlpha.z = pos.y;
+        pos.y = 0.0;
+        material.worldPosition = mulMat4x4Float3(getWorldFromModelMatrix(), pos);
+        material.texCoordsAlpha.x = pos.x * materialParams.uvScale.x;
+        material.texCoordsAlpha.y = pos.z * materialParams.uvScale.y;
+    }
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+
+        // 2 dots per SceneView cell → about 12.5 cm apart.
+        float2 uv = variable_texCoordsAlpha.xy * 2.0;
+        float d = length(fract(uv) - 0.5);
+
+        // One screen pixel in cell units (anti-aliasing + far fade).
+        float2 fw = fwidth(uv);
+        float px = max(max(fw.x, fw.y), 1e-5);
+
+        const float R = 0.19;     // dot radius (cell units)
+        const float HALO = 0.08;  // dark ring around each dot
+        float aa = px * 0.75;
+        float dotMask  = 1.0 - smoothstep(R - aa, R + aa, d);
+        float haloMask = (1.0 - smoothstep(R + HALO - aa, R + HALO + aa, d)) - dotMask;
+
+        float far = smoothstep(1.0 / 16.0, 1.0 / 7.0, px);
+        float aDot  = mix(dotMask * 0.92, 0.25, far);
+        float aHalo = mix(haloMask * 0.35, 0.0, far);
+
+        // No outline: just a soft fade where the detected floor ends.
+        float fade = smoothstep(0.0, 0.25, variable_texCoordsAlpha.z);
+
+        // Saffron #FF9933 in linear colour.
+        const float3 SAFFRON = float3(1.0, 0.318, 0.033);
+        float alpha = min(aDot + aHalo * (1.0 - aDot), 0.94) * fade;
+
+        // Premultiplied (blending: transparent): saffron dot over a black ring.
+        material.baseColor.a = alpha;
+        material.baseColor.rgb = SAFFRON * (min(aDot, 0.94) * fade);
+    }
+}

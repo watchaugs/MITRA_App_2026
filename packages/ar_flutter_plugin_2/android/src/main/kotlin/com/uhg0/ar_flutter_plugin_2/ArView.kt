@@ -19,6 +19,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.opengl.Matrix
+import android.os.SystemClock
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -39,6 +41,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.google.android.filament.Engine
 import com.google.android.filament.Material
+import com.google.android.filament.MaterialInstance
 import com.google.ar.core.Anchor.CloudAnchorState
 import com.google.ar.core.AugmentedImage
 import com.google.ar.core.AugmentedImageDatabase
@@ -75,12 +78,14 @@ import io.github.sceneview.material.setTexture
 import io.github.sceneview.math.Position
 import io.github.sceneview.math.Rotation
 import io.github.sceneview.math.Scale
+import io.github.sceneview.math.Size
 import io.github.sceneview.math.Transform
 import io.github.sceneview.math.colorOf
 import io.github.sceneview.model.ModelInstance
 import io.github.sceneview.node.CylinderNode
 import io.github.sceneview.node.ModelNode
 import io.github.sceneview.node.Node
+import io.github.sceneview.node.PlaneNode
 import io.github.sceneview.rememberEngine
 import io.github.sceneview.rememberMaterialLoader
 import io.github.sceneview.rememberModelLoader
@@ -93,6 +98,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -149,6 +158,31 @@ class ArView(
     private var handleRotation = false
     private var depthRequested = false
     private var pendingPlaneTexturePath: String? = null
+
+    // ── MITRA: floor confirmation + placement pointer ────────────────────────
+    // 1. While the floor is being found, detected floor shows as saffron dots
+    //    (the app's assets/materials/plane_renderer.filamat replaces SceneView's
+    //    faint grid).
+    // 2. The floor is CONFIRMED when an upward-facing plane is at least
+    //    CONFIRM_MIN_AREA and has been tracked for CONFIRM_MIN_TRACKED_MS. Then
+    //    Dart is told once (onPlaneDetected → chime + "Floor found!"), and the
+    //    saffron dots vanish.
+    // 3. A glowing spotlight (assets/materials/mitra_spotlight.filamat) appears
+    //    on the BEST spot of the floor: well inside the floor with room around
+    //    it, in view, 0.5–3.5 m away, close to where the phone points. It glides
+    //    there as the floor grows. A tap anywhere places the model on it.
+    private var floorConfirmed by mutableStateOf(false)
+    private var floorConfirmedAt = 0L
+    private val planeFirstSeen = HashMap<Plane, Long>()
+    private var pointerNode: PlaneNode? = null
+    private var pointerMaterial: MaterialInstance? = null
+    private var pointerTried = false
+    private var pointerTarget: FloatArray? = null
+    private var pointerPos: FloatArray? = null
+    private var pointerAppear = 0f
+    private var pointerShowing = false
+    private var lastPointerSearch = 0L
+    private var lastPointerFrame = 0L
 
     // Feature points: one parent node; the points are its children (no per-frame AR update needed).
     private var pointCloudRoot: Node? = null
@@ -306,7 +340,8 @@ class ArView(
             sessionConfiguration = { _, config ->
                 config.lightEstimationMode = Config.LightEstimationMode.ENVIRONMENTAL_HDR
             },
-            planeRenderer = showPlanes,
+            // MITRA: the saffron floor dots show only while the floor is being found.
+            planeRenderer = showPlanes && !floorConfirmed,
             // Camera permission is asked by this plugin (see CameraPermission); ARCore install
             // is checked by the app's AR entry screen before this view opens.
             permissionHandler = null,
@@ -384,11 +419,13 @@ class ArView(
             if (showFeaturePoints) updateFeaturePoints(frame)
 
             updatedPlanes.forEach { plane ->
-                if (plane.trackingState == TrackingState.TRACKING && detectedPlanes.add(plane)) {
-                    val count = detectedPlanes.size
-                    mainScope.launch { sessionChannel.invokeMethod("onPlaneDetected", count) }
-                }
+                if (plane.trackingState == TrackingState.TRACKING) detectedPlanes.add(plane)
             }
+            // MITRA: "floor found" is reported once, when the floor is confirmed
+            // (not on every small patch, and never for a ceiling).
+            val now = SystemClock.elapsedRealtime()
+            checkFloorConfirmed(s, now)
+            updatePointer(s, frame, now)
 
             // getAllTrackables (not getUpdatedTrackables): one image is cheap to poll, and
             // "updated" can miss a change between frames.
@@ -677,11 +714,31 @@ class ArView(
             return
         }
         val frame = lastFrame ?: return
+        // MITRA: the spotlight shows where the model goes: a tap anywhere places it there.
+        val spot = pointerPos
+        if (pointerShowing && spot != null) {
+            val cam = frame.camera.pose
+            notifyPlaneOrPointTap(listOf(mapOf(
+                "type" to 1,
+                "distance" to hypot(hypot(spot[0] - cam.tx(), spot[1] - cam.ty()), spot[2] - cam.tz()).toDouble(),
+                "position" to mapOf(
+                    "x" to spot[0].toDouble(),
+                    "y" to spot[1].toDouble(),
+                    "z" to spot[2].toDouble(),
+                ),
+            )))
+            return
+        }
         try {
             val planeHits = frame.hitTest(motionEvent)
                 .filter { hit ->
+                    // MITRA: only the floor itself: an upward-facing plane, inside its
+                    // detected outline (not its rough extent, not a ceiling).
                     val trackable = hit.trackable
-                    trackable is Plane && trackable.trackingState == TrackingState.TRACKING
+                    trackable is Plane && trackable.trackingState == TrackingState.TRACKING &&
+                        trackable.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
+                        trackable.subsumedBy == null &&
+                        trackable.isPoseInPolygon(hit.hitPose)
                 }.map { hit ->
                     mapOf(
                         "type" to 1,
@@ -1360,6 +1417,252 @@ class ArView(
     }
 
     // ═════════════════════════════════════════════════════════════════════════
+    // MITRA: floor confirmation and the placement spotlight
+    // ═════════════════════════════════════════════════════════════════════════
+
+    private fun isFloorCandidate(p: Plane) =
+        p.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
+            p.trackingState == TrackingState.TRACKING &&
+            p.subsumedBy == null
+
+    /** Area of the plane's detected outline, m². */
+    private fun polygonArea(p: Plane): Float {
+        val poly = p.polygon
+        val n = poly.limit() / 2
+        if (n < 3) return 0f
+        var a = 0f
+        for (i in 0 until n) {
+            val j = (i + 1) % n
+            a += poly.get(2 * i) * poly.get(2 * j + 1) - poly.get(2 * j) * poly.get(2 * i + 1)
+        }
+        return abs(a) * 0.5f
+    }
+
+    private fun checkFloorConfirmed(s: Session, now: Long) {
+        if (floorConfirmed || !showPlanes) return
+        val floors = s.getAllTrackables(Plane::class.java).filter { isFloorCandidate(it) }
+        floors.forEach { planeFirstSeen.getOrPut(it) { now } }
+        val confirmed = floors.any {
+            polygonArea(it) >= CONFIRM_MIN_AREA &&
+                now - (planeFirstSeen[it] ?: now) >= CONFIRM_MIN_TRACKED_MS
+        }
+        if (!confirmed) return
+        floorConfirmed = true
+        floorConfirmedAt = now
+        planeFirstSeen.clear()
+        val count = floors.size
+        mainScope.launch { sessionChannel.invokeMethod("onPlaneDetected", count) }
+    }
+
+    private fun ensurePointerNode() {
+        if (pointerNode != null || pointerTried) return
+        val engine = engine ?: return
+        val loader = materialLoader ?: return
+        pointerTried = true // one try: never rebuild every frame after a failure
+        try {
+            val material = loader.createMaterial(POINTER_MATERIAL)
+            val instance = loader.createInstance(material).apply { setParameter("appear", 0f) }
+            val node = PlaneNode(
+                engine = engine,
+                size = Size(POINTER_SIZE, 0f, POINTER_SIZE), // flat on the floor (XZ)
+                materialInstance = instance,
+            ).apply {
+                isVisible = false
+                isTouchable = false // a tap on it is a tap on the floor
+                isHittable = false
+            }
+            pointerMaterial = instance
+            pointerNode = node
+            addTopNode(node)
+        } catch (e: Exception) {
+            Log.e(TAG, "Placement spotlight could not be created: ${e.message}", e)
+        }
+    }
+
+    private fun hidePointer() {
+        pointerNode?.isVisible = false
+        pointerShowing = false
+        pointerAppear = 0f
+        pointerTarget = null
+        pointerPos = null
+    }
+
+    private fun updatePointer(s: Session, frame: Frame, now: Long) {
+        val wanted = floorConfirmed && showPlanes &&
+            frame.camera.trackingState == TrackingState.TRACKING &&
+            now - floorConfirmedAt >= POINTER_DELAY_MS
+        if (!wanted) {
+            if (pointerShowing || pointerPos != null) hidePointer()
+            return
+        }
+        ensurePointerNode()
+        val node = pointerNode ?: return
+        val dt = if (lastPointerFrame == 0L) 0.016f
+            else ((now - lastPointerFrame).coerceIn(1L, 100L)) / 1000f
+        lastPointerFrame = now
+
+        // Look for the best spot a few times a second; stay put unless a spot
+        // is clearly better (no jitter between near-equal spots).
+        if (pointerTarget == null || now - lastPointerSearch >= POINTER_SEARCH_MS) {
+            lastPointerSearch = now
+            val floors = s.getAllTrackables(Plane::class.java).filter { isFloorCandidate(it) }
+            val ctx = SpotContext.of(frame, composeView.width, composeView.height, floors)
+            val best = bestFloorSpot(ctx)
+            val current = pointerTarget
+            if (best != null) {
+                val keep = current != null &&
+                    (scoreSpot(current, ctx) ?: -1e9f) >= best.second - POINTER_SWITCH_MARGIN
+                if (!keep) pointerTarget = best.first
+            } else if (current != null && scoreSpot(current, ctx) == null) {
+                pointerTarget = null
+            }
+        }
+        val target = pointerTarget
+        if (target == null) {
+            node.isVisible = false
+            pointerShowing = false
+            return
+        }
+        // Glide to the target (snap the first time).
+        val pos = pointerPos ?: target.copyOf()
+        val k = min(1f, dt * 8f)
+        for (i in 0..2) pos[i] += (target[i] - pos[i]) * k
+        pointerPos = pos
+        node.worldPosition = Position(pos[0], pos[1] + 0.004f, pos[2]) // just above the floor
+        pointerAppear = min(1f, pointerAppear + dt / 0.35f)
+        pointerMaterial?.setParameter("appear", pointerAppear)
+        node.isVisible = true
+        if (!pointerShowing) {
+            pointerShowing = true
+            mainScope.launch { sessionChannel.invokeMethod("onPlacementPointer", true) }
+        }
+    }
+
+    /** One floor plane, read once per search (ARCore copies the outline on each read). */
+    private class FloorShape(plane: Plane) {
+        val pose: Pose = plane.centerPose
+        val inverse: Pose = pose.inverse()
+        val outline: FloatArray = plane.polygon.let { b ->
+            FloatArray(b.limit()).also { arr -> for (i in arr.indices) arr[i] = b.get(i) }
+        }
+    }
+
+    /** What the spot scoring needs from this frame. */
+    private class SpotContext(
+        val floors: List<FloorShape>,
+        val viewProj: FloatArray,
+        val cam: FloatArray,
+        val look: FloatArray?, // where the screen centre meets the floor
+    ) {
+        companion object {
+            fun of(frame: Frame, w: Int, h: Int, planes: List<Plane>): SpotContext {
+                val view = FloatArray(16)
+                val proj = FloatArray(16)
+                val vp = FloatArray(16)
+                frame.camera.getViewMatrix(view, 0)
+                frame.camera.getProjectionMatrix(proj, 0, 0.05f, 100f)
+                Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
+                val cp = frame.camera.pose
+                var look: FloatArray? = null
+                if (w > 0 && h > 0) {
+                    try {
+                        look = frame.hitTest(w / 2f, h / 2f).firstOrNull { hit ->
+                            val t = hit.trackable
+                            t is Plane && planes.contains(t) && t.isPoseInPolygon(hit.hitPose)
+                        }?.hitPose?.let { floatArrayOf(it.tx(), it.ty(), it.tz()) }
+                    } catch (e: Exception) {
+                        look = null
+                    }
+                }
+                return SpotContext(planes.map { FloorShape(it) }, vp,
+                    floatArrayOf(cp.tx(), cp.ty(), cp.tz()), look)
+            }
+        }
+    }
+
+    /**
+     * Score of a spot on the floor (higher = better), or null when it is not on
+     * the floor or not usable (off screen, too near, too far).
+     */
+    private fun scoreSpot(p: FloatArray, ctx: SpotContext): Float? {
+        var clearance = -1f
+        for (f in ctx.floors) {
+            val local = f.inverse.transformPoint(p)
+            if (abs(local[1]) > 0.05f) continue
+            val c = edgeClearance(f.outline, local[0], local[2])
+            if (c > clearance) clearance = c
+        }
+        if (clearance < POINTER_MIN_CLEARANCE) return null
+        // On screen (with a margin), in front of the camera.
+        val clip = FloatArray(4)
+        Matrix.multiplyMV(clip, 0, ctx.viewProj, 0, floatArrayOf(p[0], p[1], p[2], 1f), 0)
+        if (clip[3] <= 0f) return null
+        val nx = clip[0] / clip[3]
+        val ny = clip[1] / clip[3]
+        if (abs(nx) > 0.8f || ny < -0.85f || ny > 0.6f) return null
+        val dist = hypot(hypot(p[0] - ctx.cam[0], p[1] - ctx.cam[1]), p[2] - ctx.cam[2])
+        if (dist < 0.5f || dist > 3.5f) return null
+        // Room around the spot matters most (up to 0.6 m), then closeness to
+        // where the phone points, then a comfortable distance (~1.2 m).
+        val look = ctx.look
+        val aim = if (look != null) hypot(p[0] - look[0], p[2] - look[2]) * 0.5f
+            else hypot(nx, ny) * 0.3f
+        return min(clearance, 0.6f) - aim - abs(dist - 1.2f) * 0.1f
+    }
+
+    /** Distance from (x, z) to an outline (x, z pairs), in metres; negative outside. */
+    private fun edgeClearance(poly: FloatArray, x: Float, z: Float): Float {
+        val n = poly.size / 2
+        if (n < 3) return -1f
+        var inside = false
+        var d = Float.MAX_VALUE
+        for (i in 0 until n) {
+            val j = (i + 1) % n
+            val ax = poly[2 * i]; val az = poly[2 * i + 1]
+            val bx = poly[2 * j]; val bz = poly[2 * j + 1]
+            val ex = bx - ax; val ez = bz - az
+            val len2 = ex * ex + ez * ez
+            val t = if (len2 > 0f) (((x - ax) * ex + (z - az) * ez) / len2).coerceIn(0f, 1f) else 0f
+            d = min(d, hypot(x - (ax + ex * t), z - (az + ez * t)))
+            if ((az > z) != (bz > z) && x < ax + (z - az) * ex / ez) inside = !inside
+        }
+        return if (inside) d else -d
+    }
+
+    /** The best spot on the floor and its score, or null. */
+    private fun bestFloorSpot(ctx: SpotContext): Pair<FloatArray, Float>? {
+        var best: FloatArray? = null
+        var bestScore = -1e9f
+        for (f in ctx.floors) {
+            val poly = f.outline
+            val n = poly.size / 2
+            if (n < 3) continue
+            var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
+            var minZ = Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
+            for (i in 0 until n) {
+                minX = min(minX, poly[2 * i]); maxX = max(maxX, poly[2 * i])
+                minZ = min(minZ, poly[2 * i + 1]); maxZ = max(maxZ, poly[2 * i + 1])
+            }
+            // About 14 × 14 samples per plane, never finer than 8 cm.
+            val step = max(0.08f, max(maxX - minX, maxZ - minZ) / 14f)
+            var x = minX + step / 2
+            while (x < maxX) {
+                var z = minZ + step / 2
+                while (z < maxZ) {
+                    if (edgeClearance(poly, x, z) >= POINTER_MIN_CLEARANCE) {
+                        val w = f.pose.transformPoint(floatArrayOf(x, 0f, z))
+                        val sc = scoreSpot(w, ctx)
+                        if (sc != null && sc > bestScore) { bestScore = sc; best = w }
+                    }
+                    z += step
+                }
+                x += step
+            }
+        }
+        return best?.let { Pair(it, bestScore) }
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
     // Helpers and teardown
     // ═════════════════════════════════════════════════════════════════════════
 
@@ -1395,5 +1698,15 @@ class ArView(
         const val MAX_POINTS = 1000
         const val PLANE_MATERIAL_NAME = "AR Core Plane Material"
         const val PLANE_TEXTURE_PARAM = "texture"
+
+        // MITRA floor confirmation + placement spotlight
+        const val CONFIRM_MIN_AREA = 0.25f        // m² of floor (about 50 × 50 cm)
+        const val CONFIRM_MIN_TRACKED_MS = 600L   // seen steadily for this long
+        const val POINTER_DELAY_MS = 450L         // spotlight follows the chime
+        const val POINTER_SEARCH_MS = 150L        // look for a better spot ~7×/s
+        const val POINTER_SWITCH_MARGIN = 0.08f   // only move for a clearly better spot
+        const val POINTER_MIN_CLEARANCE = 0.12f   // m from the floor's edge
+        const val POINTER_SIZE = 0.5f             // m: the spotlight's square
+        const val POINTER_MATERIAL = "materials/mitra_spotlight.filamat"
     }
 }

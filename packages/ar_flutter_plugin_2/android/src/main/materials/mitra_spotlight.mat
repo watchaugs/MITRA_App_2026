@@ -1,0 +1,50 @@
+// MITRA placement pointer (P5 "spotlight"): where the model will be placed.
+//
+// Drawn on a flat 0.5 m square lying on the floor (SceneView PlaneNode, UV
+// 0..1). A warm glowing disc with a bright ring and a soft dark halo outside
+// (so it shows on light floors too). It breathes gently, and scales in when
+// it first appears (`appear` 0 → 1, set by the plugin each frame).
+//
+// Built with matc 1.72.1 (same Filament as SceneView 4.30):
+//   matc --optimize-size -p mobile -a opengl -a vulkan -o mitra_spotlight.filamat mitra_spotlight.mat
+material {
+    name : "MITRA Spotlight",
+    "parameters": [
+        { "type": "float", "name": "appear" }
+    ],
+    "requires" : [ "uv0" ],
+    shadingModel : unlit,
+    "blending": "transparent",
+    "depthWrite": false,
+    "doubleSided": true
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+
+        float appear = clamp(materialParams.appear, 0.0, 1.0);
+        // Distance from the centre in metres (the square is 0.5 m wide),
+        // scaled in while appearing.
+        float r = length(getUV0() - 0.5) * 0.5 / mix(0.35, 1.0, appear);
+
+        // Gentle breathing, about once every 1.4 s.
+        float breathe = 0.5 + 0.5 * sin(getUserTime().x * 4.49);
+
+        float px = max(fwidth(r), 1e-5);
+        const float RING = 0.17;      // ring radius (m)
+        float ringW = 0.012 + 0.003 * breathe;
+        float ring = 1.0 - smoothstep(ringW - px, ringW + px, abs(r - RING));
+        float glow = exp(-pow(r / 0.15, 4.0)) * (0.50 + 0.15 * breathe);
+        float aWarm = max(glow, ring * 0.97);
+
+        // Soft dark halo just outside the ring.
+        float halo = clamp(exp(-pow((r - 0.21) / 0.05, 2.0)) * 0.45 - aWarm, 0.0, 1.0);
+
+        float alpha = (aWarm + halo * (1.0 - aWarm)) * appear;
+        // Warm white #FFECBE in linear colour; premultiplied.
+        const float3 WARM = float3(1.0, 0.838, 0.514);
+        material.baseColor.a = alpha;
+        material.baseColor.rgb = WARM * (aWarm * appear);
+    }
+}

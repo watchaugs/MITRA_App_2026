@@ -1,7 +1,7 @@
 name: mitra_student
 description: MITRA — AR Learning Platform for Indian Students. Ministry of Education, Govt. of India.
 publish_to: "none"
-version: 1.0.6+7
+version: 1.0.7+8
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

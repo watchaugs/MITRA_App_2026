@@ -1,0 +1,630 @@
+﻿key,English,kok
+select_language_title,Select your Language,तुमची भास वेंचात
+language_subtitle_state,For {state}. You can change this later in Settings.,{state} खातीर. हें तुमी उपरांत सेटिंग्सांत बदलूं येता.
+language_subtitle_generic,You can change this later in Settings.,हें तुमी उपरांत सेटिंग्सांत बदलूं येता.
+badge_region,Your region,तुमचो वाठार
+badge_national,National,राष्ट्रीय
+badge_default,Default,मूळ
+step_language,Language,भास
+step_profile,Profile,प्रोफायल
+step_class,Class,वर्ग
+btn_continue,Continue →,फुडें वचात →
+btn_back,← Back,← फाटीं
+btn_confirm_class,Confirm Class →,वर्ग निश्चीत करात →
+btn_try_again,Try again,परत यत्न करात
+error_network,Could not reach the server. Please check your connection.,सर्वराक पावूंक जालें ना. तुमचें कनेक्शन तपासात.
+error_server,Something went wrong on our end. Please try again later.,आमच्या वटेन कितें तरी चुकलें. उपरांत परत यत्न करात.
+error_parsing,Received unexpected data. Please try again.,अपेक्षीत नाशिल्लो डेटा मेळ्ळो. परत यत्न करात.
+error_generic,Something went wrong. Please try again.,कितें तरी चुकलें. परत यत्न करात.
+btn_retry,Retry,परत यत्न करात
+btn_save,Save,सांबाळून दवरात
+btn_cancel,Cancel,रद्द करात
+tab_home,Home,मुखेल
+tab_learn,Learn,शिकात
+tab_achievements,Achievements,जैत
+tab_profile,Profile,प्रोफायल
+home_greeting,Namaste,नमस्कार
+home_continue_learning,Continue Learning,शिकप फुडें व्हरात
+home_start_learning,Start learning,शिकपाक सुरवात करात
+home_open_lesson_hint,Open a lesson to begin your journey,तुमच्या प्रवासाक सुरवात करपाक एक धडो उगडात
+home_resume,Resume →,फुडें व्हरात →
+home_see_all,See all,सगळें पळयात
+home_subjects,Subjects,विशय
+home_no_subjects,No subjects found.,खंयचेच विशय मेळ्ळे नात.
+home_subjects_failed,Failed to load subjects,विशय लोड जाले नात
+home_topics,Topics,विशय वाटो
+home_quizzes,Quizzes,क्विज
+learn_title,Learn,शिकात
+learn_no_content,No content available yet.,अजून खंयचीच सामुग्री उपलब्ध ना.
+learn_no_quiz,No quiz yet,अजून क्विज ना
+learn_location_needed,Location needed,जाग्याची गरज आसा
+learn_location_needed_body,Turn on location to access your state's lessons.,तुमच्या राज्याचे धडे पळोवंक लोकेशन चालू करात.
+learn_not_available_here,Not available here yet,हांगा अजून उपलब्ध ना
+learn_not_available_body,MITRA is not yet available in your location.,MITRA तुमच्या जाग्यार अजून उपलब्ध ना.
+learn_start_quiz,Start Quiz,क्विज सुरू करात
+learn_view_ar,View in AR,AR त पळयात
+learn_watch_video,Watch Video,व्हिडियो पळयात
+learn_loading,Loading…,लोड जाता…
+quiz_title,Quiz,क्विज
+quiz_submit,Submit,धाडात
+quiz_next,Next,फुडलो
+quiz_finish,Finish,सोंपयात
+quiz_no_quiz_body,This module's quiz will appear here once it is released.,ह्या मॉड्यूलाची क्विज प्रकाशीत जातकच हांगा दिसतली.
+quiz_result_title,Your Result,तुमचो निकाल
+quiz_result_score,{score}/{total},{score}/{total}
+quiz_back_home,Back to Home,मुखेल पानार परत वचात
+quiz_next_module,Next Module,फुडलें मॉड्यूल
+quiz_rewatch_ar,🔄 Re-watch AR Lesson,🔄 AR धडो परत पळयात
+quiz_well_done,Well done!,शाबास!
+quiz_keep_practising,Keep practising!,सराव चालूच दवरात!
+profile_title,Profile,प्रोफायल
+profile_edit,Edit Profile,प्रोफायल बदलात
+profile_share_feedback,Share feedback,अभिप्राय दियात
+profile_themes,Themes,थीम
+profile_sign_out,Sign Out,साइन आउट करात
+profile_language,Language,भास
+profile_notifications,Notifications,सुचोवण्यो
+profile_data_rights,Your Data Rights,तुमच्या डेटाचे हक्क
+profile_privacy_policy,Privacy Policy,खाजगीपणाचें धोरण
+profile_terms,Terms of Use,वापराच्यो अटी
+notif_title,Notifications,सुचोवण्यो
+notif_empty,No notifications yet,अजून खंयच्योच सुचोवण्यो नात
+ach_title,Achievements,जैत
+ach_empty,Earn badges by learning and taking quizzes.,शिकून आनी क्विज दिवन बॅज जोडात.
+ar_finding_floor,Move your phone slowly to find the floor…,जमीन सोदपाक तुमचो फोन हळूहळू हालयात…
+ar_tap_floor,Tap the floor to place the model.,मॉडेल दवरपाक जमनीचेर टॅप करात.
+ar_placed,Placed! Walk around it. Tap it to replay · ⟳ to move it.,दवरलें! ताच्या भोंवतणी चलात. परत पळोवंक ताचेर टॅप करात · हालोवंक ⟳.
+ar_could_not_anchor,Could not anchor here — try another spot.,हांगा दवरूंक जालें ना — दुसरी जागा यत्न करात.
+ar_switching_3d,This model is heavy for live AR — switching to 3D view…,थेट AR खातीर हें मॉडेल जड आसा — 3D दृश्याक वता…
+ar_load_failed,Could not load the model in AR. Try the 3D view from the lesson.,AR त मॉडेल लोड जालें ना. धड्यांतल्यान 3D दृश्य यत्न करात.
+consent_title,Your privacy & consent,तुमचो खाजगीपणा आनी संमती
+consent_accept,I Agree & Continue,म्हाका मान्य आसा आनी फुडें वचात
+consent_decline,Decline,न्हयकारात
+consent_read_privacy,Read Privacy Policy,खाजगीपणाचें धोरण वाचात
+consent_read_terms,Read Terms of Use,वापराच्यो अटी वाचात
+common_loading,Loading…,लोड जाता…
+common_error,Something went wrong,कितें तरी चुकलें
+common_no_internet,No internet connection,इंटरनेट कनेक्शन ना
+common_ok,OK,बरें
+common_done,Done,जालें
+auth_mobile_number,MOBILE NUMBER,मोबायल नंबर
+auth_change_number_resend_otp,← Change Number / Resend OTP,← नंबर बदलात / OTP परत धाडात
+auth_skip,Skip,सोडात
+auth_choose_your_avatar,Choose Your Avatar,तुमचो अवतार वेंचात
+auth_your_name,Your Name,तुमचें नांव
+auth_select_your_class,Select your Class,तुमचो वर्ग वेंचात
+legal_grievance_data_protection,Grievance & Data Protection,गाऱ्हाणीं आनी डेटा राखण
+legal_details_are_being_updated,Details are being updated.,तपशील अद्ययावत जातात.
+teacher_teacher_dashboard,Teacher Dashboard,शिक्षकाचो डॅशबोर्ड
+teacher_assign_content,Assign Content,सामुग्री दियात
+teacher_push_lessons_quizzes_to_your,Push lessons & quizzes to your class,तुमच्या वर्गाक धडे आनी क्विज धाडात
+teacher_assign,Assign,दियात
+teacher_students,Students,विद्यार्थी
+teacher_your_classroom_roster,Your classroom roster,तुमच्या वर्गाची यादी
+teacher_analytics,Analytics,विश्लेशण
+teacher_classroom_performance_insigh,Classroom performance insights,वर्गाच्या कामगिरीची म्हायती
+student_class_locked,Class locked,वर्ग कुलूपबंद
+student_change_class,Change class?,वर्ग बदलूंक जाय?
+student_continue,Continue,फुडें वचात
+student_finish_the_ar_module_first,Finish the AR module first,पयलीं AR मॉड्यूल पुराय करात
+student_not_now,Not now,आतां न्हय
+student_open_ar_module,Open AR module,AR मॉड्यूल उगडात
+student_save_lessons_offline,Save lessons offline,धडे ऑफलायन सांबाळून दवरात
+student_downloading_over_wi_fi,Downloading over Wi-Fi…,वाय-फाय वयल्यान डाउनलोड जाता…
+student_help_faq,Help & FAQ,मदत आनी सवाल
+student_withdraw_consent,Withdraw consent?,संमती फाटीं घेवची?
+student_withdraw,Withdraw,फाटीं घेयात
+student_consent_withdrawn,Consent withdrawn.,संमती फाटीं घेतली.
+student_could_not_withdraw_try_again,Could not withdraw. Try again.,फाटीं घेवंक जालें ना. परत यत्न करात.
+student_consent_granted,Consent granted.,संमती दिली.
+student_could_not_save_consent_try_a,Could not save consent. Try again.,संमती सांबाळूंक जाली ना. परत यत्न करात.
+student_data_consent,Data Consent,डेटा संमती
+student_thank_you_for_your_feedback,Thank you for your feedback!,तुमच्या अभिप्राया खातीर देव बरें करूं!
+student_share_your_feedback,Share your feedback,तुमचो अभिप्राय दियात
+student_how_likely_are_you_to_recomm,How likely are you to recommend MITRA to a friend?,तुमी MITRA इश्टाक सुचयतले हाची कितली शक्यताय आसा?
+student_not_likely,Not likely,शक्यताय ना
+student_very_likely,Very likely,खूब शक्यताय
+student_send,Send,धाडात
+student_account_data,ACCOUNT & DATA,खातें आनी डेटा
+student_notice,📢 Notice,📢 सुचोवणी
+ar_how_to_control_the_model,How to control the model,मॉडेल कशें चलोवप
+ar_use_the_buttons_at_the_botto,Use the buttons at the bottom,सकयल्या बटणांचो वापर करात
+ar_tip_tap_the_model_to_replay_,Tip: tap the model to replay the narration.,सुचोवणी: कथन परत आयकुपाक मॉडेलाचेर टॅप करात.
+ar_got_it,Got it,समजलें
+settings_app_settings,App Settings,ॲप सेटिंग्स
+settings_appearance,Appearance,रूप
+settings_choose_your_preferred_visual_theme_t,Choose your preferred visual theme. This will apply to all screens instantly.,तुमकां आवडटा ती थीम वेंचात. ती सगळ्या स्क्रीनांक रोखडीच लागू जातली.
+settings_your_class_is_locked_for_90,Your class is locked for 90 days after selection.,वेंचल्या उपरांत तुमचो वर्ग 90 दीस कुलूपबंद उरता.
+settings_remaining_days_remaining,{remaining} days remaining,{remaining} दीस उरल्यात
+settings_change_class,Change Class,वर्ग बदलात
+settings_locked_daysleft,🔒  Locked · {daysLeft},🔒  कुलूपबंद · {daysLeft}
+settings_tap_to_select_a_new_class,Tap to select a new class,नवो वर्ग वेंचपाक टॅप करात
+common_student,Student,विद्यार्थी
+auth_namaste,NAMASTE 🙏🏽,नमस्कार 🙏🏽
+auth_invalid_number,Invalid Number,चुकीचो नंबर
+auth_please_enter_a_valid_10_digit,Please enter a valid 10-digit mobile number.,10 आंकड्यांचो योग्य मोबायल नंबर घालात.
+auth_verification_failed,Verification Failed,पडताळणी जाली ना
+auth_unknown_error,Unknown error,अज्ञात चूक
+auth_error,Error,चूक
+auth_failed_to_trigger_sms_please_try,Failed to trigger SMS. Please try again.,SMS धाडूंक जालो ना. परत यत्न करात.
+auth_google_login_failed,Google Login Failed,Google लॉगिन जालें ना
+auth_could_not_sign_in_with_google,Could not sign in with Google. Please try again.,Google वरवीं साइन इन जालें ना. परत यत्न करात.
+auth_incomplete_otp,Incomplete OTP,अपुरो OTP
+auth_please_enter_all_6_digits,Please enter all 6 digits.,सगळे 6 आंकडे घालात.
+auth_wrong_otp,Wrong OTP,चुकीचो OTP
+auth_the_otp_is_incorrect_or_expired,The OTP is incorrect or expired.,OTP चुकीचो आसा वा ताची मुदत सोंपल्या.
+auth_database_error,Database Error,डेटाबेसाची चूक
+auth_could_not_save_profile_to_cloud,Could not save profile to cloud.,प्रोफायल क्लावडाचेर सांबाळूंक जालें ना.
+auth_welcome_to_mitra,Welcome to MITRA,MITRA त येवकार
+auth_sign_in_to_continue_learning,Sign in to continue learning,शिकप फुडें व्हरपाक साइन इन करात
+auth_teacher,Teacher,शिक्षक
+auth_10_digit_number,10-digit number,10 आंकड्यांचो नंबर
+auth_send_otp,Send OTP →,OTP धाडात →
+auth_continue_with_google,Continue with Google,Google वांगडा फुडें वचात
+auth_otp_sent_to_91_v1_xxxxxxx,💬  OTP sent to +91 {v1}XXXXXXX,💬  OTP +91 {v1}XXXXXXX हाचेर धाडला
+auth_verify_login,Verify & Login →,पडताळून लॉगिन करात →
+auth_resend_in_resendtimer_s,Resend in {resendTimer}s,{resendTimer} सेकंदांनी परत धाडात
+auth_next,Next →,फुडें →
+auth_get_started,Get Started →,सुरवात करात →
+auth_update_mitra_to_continue,Update MITRA to continue,फुडें वचपाक MITRA अद्ययावत करात
+auth_a_newer_version_is_required_to,A newer version is required to keep learning. Please update the app — it only takes a moment.,शिकप चालू दवरपाक नवी आवृत्ती जाय. ॲप अद्ययावत करात — हाका फकत थोडो वेळ लागता.
+auth_update_now,Update now,आतां अद्ययावत करात
+auth_please_fill_all_fields_correctly,Please fill all fields correctly.,सगळे रकाने बरोबर भरात.
+auth_server_is_taking_too_long_please,Server is taking too long. Please try again.,सर्वर खूब वेळ घेता. परत यत्न करात.
+auth_could_not_save_profile_please_try,Could not save profile. Please try again.,प्रोफायल सांबाळूंक जालें ना. परत यत्न करात.
+auth_full_name,Full name,पुराय नांव
+auth_gender,Gender,लिंग
+auth_select_gender,Select gender,लिंग वेंचात
+auth_mobile_belongs_to,Mobile belongs to,हो मोबायल फोन कोणाचो
+auth_select_relation,Select relation,नातें वेंचात
+auth_avatar_emoji,Avatar {emoji},अवतार {emoji}
+auth_selected_suffix,", selected",", वेंचला"
+auth_once_selected_your_class_will_be,"Once selected, your class will be locked for 90 days. Choose carefully.",एकदां वेंचल्या उपरांत तुमचो वर्ग 90 दीस कुलूपबंद उरतलो. जतनायेन वेंचात.
+auth_class_number,Class {number},वर्ग {number}
+auth_could_not_save_location_please_try,Could not save location. Please try again.,जागो सांबाळूंक जालो ना. परत यत्न करात.
+auth_step_4_of_4,Step 4 of 4,पावल 4 पयकीं 4
+auth_confirm_location,Confirm Location,जागो निश्चीत करात
+auth_we_use_your_location_to_personalise,We use your location to personalise your learning content. Your GPS coordinates are never stored — only your district and state.,तुमची शिकपाची सामुग्री तुमच्या खातीर तयार करपाक आमी तुमच्या जाग्याचो वापर करतात. तुमचे GPS निर्देशांक केन्नाच सांबाळून दवरनात — फकत तुमचो जिल्हो आनी राज्य.
+auth_detect_location_again,Detect location again,जागो परत सोदात
+auth_detect_my_location,Detect my location,म्हजो जागो सोदात
+auth_detecting_location,Detecting location…,जागो सोदता…
+auth_detect_again,Detect Again,परत सोदात
+auth_detect_my_location_2,Detect My Location,म्हजो जागो सोदात
+auth_is_this_correct_you_can_detect,Is this correct? You can detect again if needed.,हें बरोबर आसा? गरज आसल्यार तुमी परत सोदूं येता.
+auth_confirm_continue,Confirm & Continue →,निश्चीत करात आनी फुडें वचात →
+auth_mitra_collects_learning_data_under_t,"MITRA collects learning data under the Digital Personal Data Protection Act, 2023 (DPDPA). Please read and confirm below before continuing.","MITRA डिजिटल वैयक्तिक डेटा संरक्षण कायदो, 2023 (DPDPA) खाला शिकपाचो डेटा एकठांय करता. फुडें वचचे आदीं सकयल वाचून निश्चीत करात."
+auth_data_privacy,Data & Privacy,डेटा आनी खाजगीपणा
+auth_consent_required,Consent Required,संमती गरजेची
+auth_moe,🇮🇳  MoE,🇮🇳  शिक्षण मंत्रालय
+auth_your_rights_under_dpdpa_2023,Your Rights under DPDPA 2023,DPDPA 2023 खाला तुमचे हक्क
+auth_i_agree_continue_to_mitra,I Agree — Continue to MITRA,म्हाका मान्य आसा — MITRA त फुडें वचात
+auth_declining_will_sign_you_out_you,Declining will sign you out. You can re-consent on next login.,न्हयकारल्यार तुमी साइन आउट जातले. फुडल्या लॉगिनाक तुमी परत संमती दिवंक शकतात.
+legal_under_the_digital_personal_data_prot,"Under the Digital Personal Data Protection Act, 2023, you may contact the officers below with any concern about your personal data.","डिजिटल वैयक्तिक डेटा संरक्षण कायदो, 2023 प्रमाण, तुमच्या वैयक्तिक डेटा विशीं खंयचीय चिंता आसल्यार तुमी सकयल दिल्ल्या अधिकाऱ्यांक संपर्क करूं येता."
+legal_open_official_page,Open official page,अधिकृत पान उगडात
+quiz_wrong_answer,WRONG ANSWER!,चुकीची जाप!
+quiz_next_question,Next Question →,फुडलो प्रस्न →
+quiz_see_results,See Results →,निकाल पळयात →
+quiz_read_explanation_to_continue,Read explanation to continue...,फुडें वचपाक स्पश्टीकरण वाचात...
+quiz_select_an_answer,Select an answer,एक जाप वेंचात
+quiz_mastery_achieved_pct,Mastery Achieved! ({pct}%),प्रभुत्व मेळ्ळें! ({pct}%)
+quiz_module_not_mastered,Module Not Mastered,मॉड्यूलाचेर प्रभुत्व मेळूंक ना
+quiz_xpearned_xp,+{xpEarned} XP,+{xpEarned} XP
+quiz_streak_streak,🔥 {streak} streak,🔥 सलग {streak} दीस
+quiz_you_must_score_pct_to_unlock,You must score {need}% to unlock the next module. Please re-watch the AR lesson and try again.,फुडलें मॉड्यूल उगडपाक तुमकां {need}% गूण मेळोवंक जाय. AR धडो परत पळयात आनी परत यत्न करात.
+quiz_review_answers,Review Answers,जापो परत पळयात
+quiz_correct,Correct,बरोबर
+quiz_incorrect,Incorrect,चुकीचें
+quiz_your_answer,Your answer,तुमची जाप
+teacher_teacher_v1,Teacher · {v1},शिक्षक · {v1}
+teacher_phone,Phone,फोन
+teacher_state,State,राज्य
+teacher_avg_score,Avg Score,सरासरी गूण
+teacher_completion,Completion,पुराय जाल्लें
+teacher_class_average,Class Average,वर्गाची सरासरी
+teacher_3_from_last_week,+3% from last week,फाटल्या सप्तकापरस +3%
+teacher_quiz_completion_rate,Quiz Completion Rate,क्विज पुराय करपाचें प्रमाण
+teacher_target_80,Target: 80%,ध्येय: 80%
+teacher_ar_sessions_this_week,AR Sessions This Week,ह्या सप्तकाचीं AR सत्रां
+teacher_22_from_last_week,+22% from last week,फाटल्या सप्तकापरस +22%
+teacher_students_active_today,Students Active Today,आयज सक्रिय आशिल्ले विद्यार्थी
+teacher_74_attendance,74% attendance,74% हाजेरी
+student_totalxp_xp,⭐ {totalXp} XP,⭐ {totalXp} XP
+student_streakdays_streak,🔥 {streakDays} Streak,🔥 सलग {streakDays} दीस
+student_failed_to_load,Failed to load,लोड जालें ना
+student_continue_your_lesson,Continue your lesson,तुमचो धडो फुडें व्हरात
+student_mastered,Mastered ✓,प्रभुत्व मेळ्ळें ✓
+student_bestpct_complete,{bestPct}% complete,{bestPct}% पुराय
+student_not_started_yet,Not started yet,अजून सुरू केल्लें ना
+student_v1_arcount_ar_topics,{v1}% · {arCount} AR topics,{v1}% · {arCount} AR विशय
+student_thought_for_the_day,💭 Thought for the day,💭 आयचो शाणो विचार
+student_brain_spark,BRAIN SPARK,मजेदार गजाल
+student_next_fact_in_hoursleft_h_minsleft,Next fact in {hoursLeft} hours {minsLeft} minutes,फुडली गजाल {hoursLeft} वरां {minsLeft} मिनटांनी
+student_next_fact_in_minsleft_m,Next fact in {minsLeft} minutes,फुडली गजाल {minsLeft} मिनटांनी
+student_name_must_be_at_least_2,Name must be at least 2 characters.,नांव कमीत कमी 2 अक्षरांचें आसूंक जाय.
+student_class_can_be_changed_again_in,Class can be changed again in {daysRemaining} days.,वर्ग {daysRemaining} दिसांनी परत बदलूं येता.
+student_profile_updated,Profile updated.,प्रोफायल अद्ययावत जालें.
+student_could_not_save_v1,Could not save: {v1},सांबाळूंक जालें ना: {v1}
+student_you_changed_your_class_recently_to,"You changed your class recently. To keep your learning path stable, class can only be changed once every {kClassLockDays} days.
+
+You can change it again in {daysRemaining} days.","तुमी हालींच तुमचो वर्ग बदललो. तुमची शिकपाची वाट थीर दवरपाक, वर्ग दर {kClassLockDays} दिसांनी फकत एकदांच बदलूं येता.
+
+तुमी तो {daysRemaining} दिसांनी परत बदलूं येता."
+student_changing_your_class_updates_the_subj,"Changing your class updates the subjects, topics and quizzes shown to you. Your XP and badges are kept, but your learning path will reset to the new class.
+
+You can change class again only after {kClassLockDays} days.","वर्ग बदलल्यार तुमकां दिसपी विशय, विशय वाटो आनी क्विज बदलतात. तुमचे XP आनी बॅज उरतात, पूण तुमची शिकपाची वाट नव्या वर्गा प्रमाण परत सुरू जातली.
+
+तुमी {kClassLockDays} दिसां उपरांतूच वर्ग परत बदलूं येता."
+student_name,Name,नांव
+student_your_name,Your name,तुमचें नांव
+student_avatar,Avatar,अवतार
+student_select_class,Select class,वर्ग वेंचात
+student_watch_at_least_threshold_of_the_ar,Watch at least {threshold}% of the AR module before taking its quiz.,क्विज दिवचे आदीं AR मॉड्यूलाचो कमीत कमी {threshold}% भाग पळयात.
+student_finding_your_state,Finding your state…,तुमचें राज्य सोदता…
+student_loading_your_lessons,Loading your lessons…,तुमचे धडे लोड जातात…
+student_no_downloadable_lessons_for_your_sta,No downloadable lessons for your state yet.,तुमच्या राज्या खातीर अजून डाउनलोड करपासारके धडे नात.
+student_saved_n_files_for_offline_use,✅ Saved {n} files for offline use,✅ ऑफलायन वापरा खातीर {n} फायली सांबाळ्ळ्यो
+student_connect_to_wi_fi_to_download,Connect to Wi-Fi to download lessons.,धडे डाउनलोड करपाक वाय-फायाक जोडात.
+student_learn_modules,Learn Modules,शिकपाचीं मॉड्यूलां
+student_curriculum,Curriculum,अभ्यासक्रम
+student_subject,Subject,विशय
+student_topicsconsumed_topics,{topicsConsumed} Topics,{topicsConsumed} विशय वाटो
+student_quizzestaken_quizzes,{quizzesTaken} Quizzes,{quizzesTaken} क्विज
+student_subject_totalitems_items,"{subject}, {totalItems} items","{subject}, {totalItems} वस्तू"
+student_your_language,Your language,तुमची भास
+student_hindi_english,Hindi/English,हिंदी/इंग्लीश
+student_1_question,1 question,1 प्रस्न
+student_n_questions,{count} questions,{count} प्रस्न
+student_coming_soon,Coming soon,बेगीनूच येता
+student_score_pct_on_the_previous_module,Score {need}% on the previous module to unlock,उगडपाक आदल्या मॉड्यूलांत {need}% गूण मेळयात
+student_mastered_pct,MASTERED {pct}%,प्रभुत्व {pct}%
+student_view_3d,View 3D,3D त पळयात
+student_coming_soon_title_not_yet_available,Coming soon: {title}. Not yet available.,बेगीनूच येता: {title}. अजून उपलब्ध ना.
+student_3d_lesson_title,3D Lesson: {title},3D धडो: {title}
+student_locked_title_score_pct_on_the,Locked: {title}. Score {need}% on the previous module to unlock.,कुलूपबंद: {title}. उगडपाक आदल्या मॉड्यूलांत {need}% गूण मेळयात.
+student_qs,Qs,प्रस्न
+student_avg_v1,avg {v1}%,सरासरी {v1}%
+student_retry_loading_quizzes,Retry loading quizzes,क्विज परत लोड करात
+student_could_not_load_achievements,Could not load achievements,जैत लोड जाले नात
+student_cosmic_explorer,Cosmic Explorer,ब्रह्मांड सोदपी
+student_total_xp,TOTAL XP,एकूण XP
+student_v1_explored,{v1}% Explored,{v1}% सोदलें
+student_coordinates_reached,Coordinates Reached,पावल्ले निर्देशांक
+student_requires_minxp_xp,Requires {minXp} XP,{minXp} XP जाय
+student_total_xp_2,Total XP,एकूण XP
+student_day_streak,Day streak,सलग दीस
+student_highest_level_reached,Highest level reached,पावल्ली सगळ्यांत उंच पातळी
+student_remaining_xp_to_title,{remaining} XP to {title},{title} पावपाक आनीक {remaining} XP
+student_title_already_unlocked,{title} already unlocked ✓,{title} पयलींच उगडलां ✓
+student_day_streak_2,Day Streak,सलग दीस
+student_minutes_ago,{n}m ago,{n} मिनटां आदीं
+student_hours_ago,{n}h ago,{n} वरां आदीं
+student_days_ago,{n}d ago,{n} दीस आदीं
+student_app,App,ॲप
+student_reduce_video_autoplay,Reduce video autoplay,व्हिडियो आपसूक चलप उणें करात
+student_my_progress,My Progress,म्हजी प्रगती
+student_legal_privacy,Legal & Privacy,कायदेशीर आनी खाजगीपणा
+student_support,Support,आदार
+student_report_a_problem,Report a problem,एक प्रस्न कळयात
+student_about,About,विशीं
+student_about_legalese,An educational initiative. Built for students under the MITRA AR-learning program.,एक शिक्षणीक उपक्रम. MITRA AR-शिकप कार्यावळी खाला विद्यार्थ्यां खातीर तयार केला.
+student_about_body,"MITRA delivers curriculum-aligned lessons, 3D AR content, and quizzes for school students. Your data is handled under the DPDPA, 2023.","MITRA शाळेच्या विद्यार्थ्यां खातीर अभ्यासक्रमा प्रमाण धडे, 3D AR सामुग्री आनी क्विज दिता. तुमचो डेटा DPDPA, 2023 प्रमाण हाताळटात."
+student_not_signed_in,Not signed in.,साइन इन केल्लें ना.
+student_could_not_load_consent_status,Could not load consent status.,संमतीची स्थिती लोड जाली ना.
+student_you_can_withdraw_your_consent_to,"You can withdraw your consent to data collection. Some features that need your data (progress tracking, leaderboards) may stop working until you consent again. You can re-consent any time.","डेटा एकठांय करपाची तुमची संमती तुमी फाटीं घेवंक शकतात. तुमच्या डेटाची गरज आशिल्लीं कांय वैशिश्ट्यां (प्रगती, लीडरबोर्ड) तुमी परत संमती दितकूच बंद जावंक शकतात. तुमी खंयच्याय वेळार परत संमती दिवंक शकतात."
+student_consent_granted_2,Consent granted,संमती दिल्या
+student_consent_not_granted,Consent not granted,संमती दिवंक ना
+student_active_v1,Active: {v1},सक्रिय: {v1}
+student_withdraw_consent_2,Withdraw consent,संमती फाटीं घेयात
+student_grant_consent,Grant consent,संमती दियात
+student_anything_youd_like_to_tell_us,Anything you'd like to tell us? (optional),आमकां कितें सांगूंक जाय? (गरजेचें न्हय)
+student_please_sign_in_again,Please sign in again.,परत साइन इन करात.
+student_deletion_request_submitted_our_team,Deletion request submitted. Our team will process it per DPDPA.,काडून उडोवपाची विनंती धाडल्या. आमची तांडी DPDPA प्रमाण ती हाताळटली.
+student_data_copy_request_submitted_we_will,Data copy request submitted. We will prepare your data per DPDPA.,डेटाच्या प्रतीची विनंती धाडल्या. आमी DPDPA प्रमाण तुमचो डेटा तयार करतले.
+student_could_not_submit_please_try_again,Could not submit. Please try again.,धाडूंक जालें ना. परत यत्न करात.
+student_download_my_data,Download my data,म्हजो डेटा डाउनलोड करात
+student_we_will_prepare_a_copy_of,We will prepare a copy of your MITRA data (profile and learning progress) and share it with you. Under the DPDPA you have the right to a copy of your personal data.,आमी तुमच्या MITRA डेटाची (प्रोफायल आनी शिकपाची प्रगती) एक प्रत तयार करून तुमकां दितले. DPDPA प्रमाण तुमच्या वैयक्तिक डेटाची प्रत मेळोवपाचो तुमकां हक्क आसा.
+student_request_copy,Request copy,प्रत मागात
+student_delete_my_account,Delete my account,म्हजें खातें काडून उडयात
+student_this_requests_permanent_deletion_of,"This requests permanent deletion of your MITRA account and learning data (profile, XP, progress, quiz history). This cannot be undone once processed. Some records may be retained in anonymised form where the law requires.","हातूंत तुमचें MITRA खातें आनी शिकपाचो डेटा (प्रोफायल, XP, प्रगती, क्विज इतिहास) कायमचो काडून उडोवपाची विनंती आसा. एकदां प्रक्रिया जाल्या उपरांत हें परत करूं येना. कायद्याक गरज आसा थंय कांय नोंदी नांव नासतना दवरूं येतात."
+student_request_deletion,Request deletion,काडून उडोवपाची विनंती करात
+student_your_rights_under_the_digital_person,"Your rights under the Digital Personal Data Protection Act, 2023.","डिजिटल वैयक्तिक डेटा संरक्षण कायदो, 2023 खाला तुमचे हक्क."
+student_announcement,Announcement,जाहिरात
+ar_ar_lesson,AR Lesson,AR धडो
+ar_rotate,Rotate,घुंवडात
+ar_move,Move,हालयात
+ar_size,Size,आकार
+ar_depth,Depth,पयस
+ar_placed_walk_around_it_tap_it,Placed! Walk around it. Tap it to replay · use the buttons to move & rotate.,दवरलें! ताच्या भोंवतणी चलात. परत पळोवंक ताचेर टॅप करात · हालोवंक आनी घुंवडावंक बटणांचो वापर करात.
+ar_could_not_load_the_model_in,"Could not load the model in AR. Try the 3D view from the lesson, or re-upload a lighter model.","AR त मॉडेल लोड जालें ना. धड्यांतल्यान 3D दृश्य यत्न करात, वा हलकें मॉडेल परत अपलोड करात."
+ar_tap_to_turn_30_press_hold,Tap to turn 30°. Press & hold to spin it around.,30° घुंवडावंक टॅप करात. पुराय घुंवडावंक दाबून धरात.
+ar_lift_the_model_up_or_set,Lift the model up or set it down on the floor.,मॉडेल वयर उखलात वा जमनीचेर दवरात.
+ar_make_it_bigger_or_smaller_the,Make it bigger or smaller. The % shows current size.,तें व्हड वा ल्हान करात. % आताचो आकार दाखयता.
+ar_bring_it_nearer_to_you_or,Bring it nearer to you or push it farther away.,तें तुमच्या लागीं हाडात वा पयस धुकलात.
+ar_how_would_you_like_to_view,How would you like to view this?,हें तुमकां कशें पळोवंक जाय?
+ar_view_in_your_room_ar,View in your room (AR),तुमच्या कुडींत पळयात (AR)
+ar_place_the_model_on_the_floor,Place the model on the floor and walk around it.,मॉडेल जमनीचेर दवरात आनी ताच्या भोंवतणी चलात.
+ar_view_on_screen_3d,View on screen (3D),स्क्रीनार पळयात (3D)
+ar_floor_found,Floor found!,जमीन मेळ्ळी!
+ar_tap_to_place_loud,Tap the floor to place the model.,मॉडेल दवरपाक जमनीचेर टॅप करात.
+ar_tap_to_place_spot,Tap anywhere to place the model on the glowing spot.,चकचकीत जाग्यार मॉडेल दवरपाक खंयय टॅप करात.
+ar_tap_missed_title,Not there!,थंय न्हय!
+ar_tap_missed_body,Tap right on the highlighted floor.,उजवाडिल्ल्या जमनीचेरूच टॅप करात.
+ar_walk_inside_btn,Walk inside,भितर चलात
+ar_walk_inside_life_size,Walk inside (life-size),भितर चलात (खऱ्या आकाराचें)
+ar_walk_inside_open_space,"Needs a large open space, like a playground. Then walk through it with your phone.",खेळाच्या मैदाना सारकी व्हड मोकळी जागा जाय. मागीर तुमच्या फोना वांगडा ताच्यांतल्यान चलात.
+ar_walk_inside_space,"Needs open ground about {space}, like a playground. Then walk through it with your phone.",खेळाच्या मैदाना सारकी सुमार {space} मोकळी जमीन जाय. मागीर तुमच्या फोना वांगडा ताच्यांतल्यान चलात.
+ar_walk_look_body,Drag with one finger to look around.,भोंवतणी पळोवंक एका बोटान ओडात.
+ar_walk_look_title,Look around,भोंवतणी पळयात
+ar_walk_on_screen,Walk through it on your screen with the arrow pad.,बाणांच्या पॅडान स्क्रीनार ताच्यांतल्यान चलात.
+ar_walk_walk_body,"Hold ▲ to walk, ▼ to step back, ◀ ▶ to turn. ◎ takes you back to the start.","चलपाक ▲ धरात, फाटीं सरपाक ▼, वळपाक ◀ ▶. ◎ तुमकां सुरवातेक परत व्हरता."
+ar_walk_walk_title,Walk,चलात
+ar_walkin_find,"Life-size! Stand at one end of open, flat ground ({space}), then tap the ground just ahead of you.","खऱ्या आकाराचें! मोकळ्या, सपाट जमनीच्या ({space}) एका तोंकार उबे रावात, मागीर तुमच्या मुखार आशिल्ल्या जमनीचेर टॅप करात."
+ar_walkin_placed,Life-size! Walk in slowly. Keep looking up from the screen and watch where you step.,खऱ्या आकाराचें! हळूहळू भितर चलात. स्क्रीनावयल्यान मदीं मदीं वयर पळयात आनी खंय पावल दवरतात तें पळयात.
+student_walkin_badge,Walk-in · life-size,भितर चलात · खऱ्या आकाराचें
+student_walkin_badge_space,Walk-in · life-size · about {space},भितर चलात · खऱ्या आकाराचें · सुमार {space}
+ar_spin_and_zoom_the_model_right,Spin and zoom the model right on your screen.,मॉडेल तुमच्या स्क्रीनारूच घुंवडात आनी झूम करात.
+ar_scan_textbook_page,Scan textbook page,पाठ्यपुस्तकाचें पान स्कॅन करात
+ar_point_your_camera_at_the_page,Point your camera at the page to see the model on it.,पानार मॉडेल पळोवंक तुमचो कॅमेरा पानाचेर धरात.
+ar_this_lesson_has_no_textbook_page,This lesson has no textbook-page target to scan.,ह्या धड्याक स्कॅन करपाक पाठ्यपुस्तकाचें पान ना.
+ar_could_not_start_ar_description,Could not start AR: {description},AR सुरू जालें ना: {description}
+ar_scan_textbook_page_2,📄 Scan textbook page,📄 पाठ्यपुस्तकाचें पान स्कॅन करात
+common_exit_app,Exit App?,ॲपांतल्यान भायर सरचें?
+common_are_you_sure_you_want_to,Are you sure you want to close MITRA?,तुमकां खरेंच MITRA बंद करपाचें आसा?
+common_exit,Exit,भायर सरात
+common_youre_offline,You're offline,तुमी ऑफलायन आसात
+common_youre_offline_queue_length_waiting_t,You're offline · {queue_length} waiting to sync,तुमी ऑफलायन आसात · {queue_length} सिंक जावपाक रावल्यात
+common_syncing_1_item,Syncing 1 item…,1 वस्त सिंक जाता…
+common_syncing_n_items,Syncing {count} items…,{count} वस्तू सिंक जातात…
+common_1_item_pending_sync,1 item pending sync,1 वस्त सिंक जावपाक उरल्या
+common_n_items_pending_sync,{count} items pending sync,{count} वस्तू सिंक जावपाक उरल्यात
+common_sync_error_will_retry_automatically,Sync error — will retry automatically,सिंकाची चूक — आपसूक परत यत्न करतलें
+common_go_back,Go back,फाटीं वचात
+txt_home,Home,मुखेल
+txt_students,Students,विद्यार्थी
+txt_analytics,Analytics,विश्लेशण
+txt_content,Content,सामुग्री
+txt_profile,Profile,प्रोफायल
+txt_quiz_scores_attempts,Quiz scores & attempts,क्विजाचे गूण आनी यत्न
+txt_ar_session_duration_topics_viewed,AR session duration & topics viewed,AR सत्राचो वेळ आनी पळयल्ले विशय
+txt_time_spent_learning_per_subject,Time spent learning per subject,दर विशयाक शिकपाक घालयल्लो वेळ
+txt_device_type_connectivity_rural_urban,Device type & connectivity (rural/urban),उपकरणाचो प्रकार आनी कनेक्टिव्हिटी (गांव/शार)
+txt_state_district_not_gps_location,State & district (not GPS location),राज्य आनी जिल्हो (GPS जागो न्हय)
+txt_track_your_learning_progress,Track your learning progress,तुमच्या शिकपाची प्रगती पळोवप
+txt_anonymised_reports_to_ministry_of_education,Anonymised reports to Ministry of Education,शिक्षण मंत्रालयाक नांव नाशिल्ले अहवाल
+txt_improve_app_quality_safety,Improve app quality & safety,ॲपाची गुणवत्ता आनी सुरक्षा सुदारप
+txt_see_your_textbook,See Your Textbook,पळयात तुमचें पाठ्यपुस्तक
+txt_come_alive,Come Alive,जितें जाता
+txt_point_your_phone_at_any_chapter_and_watch_3d_models_of_cells,"Point your phone at any chapter and watch 3D models of cells, planets, and historical events appear in AR — right from your textbook page.","तुमचो फोन खंयच्याय धड्याचेर धरात आनी पेशी, ग्रह आनी इतिहासीक घडणुकांचीं 3D मॉडेलां AR त दिसतात तीं पळयात — थेट तुमच्या पाठ्यपुस्तकाच्या पानार."
+txt_earn_xp,"Earn XP,","XP जोडात,"
+txt_climb_the_leaderboard,Climb the Leaderboard,लीडरबोर्डाचेर वयर चडात
+txt_answer_quizzes_complete_ar_sessions_and_maintain_daily_strea,"Answer quizzes, complete AR sessions, and maintain daily streaks to earn XP points and badges. Compete with classmates!","XP गूण आनी बॅज जोडपाक क्विजाच्यो जापो दियात, AR सत्रां पुराय करात आनी दर दिसा शिकप चालू दवरात. वर्गांतल्या इश्टां वांगडा स्पर्धा करात!"
+txt_learn_even,Learn Even,शिकात
+txt_without_internet,Without Internet,इंटरनेट नासतनाय
+txt_download_lessons_over_wi_fi_and_access_all_content_offline_p,Download lessons over Wi-Fi and access all content offline — perfect for areas with limited connectivity.,वाय-फाय वयल्यान धडे डाउनलोड करात आनी सगळी सामुग्री ऑफलायन वापरात — उण्या कनेक्टिव्हिटीच्या वाठारां खातीर एकदम योग्य.
+txt_you_re_off_the_grid,You're off the grid!,तुमी नेटवर्का भायर आसात!
+txt_we_can_t_reach_this_lesson_right_now_check_your_internet_and,We can't reach this lesson right now. Check your internet and tap Try again.,आमकां हो धडो आतां पावूंक जायना. तुमचें इंटरनेट तपासात आनी 'परत यत्न करात' चेर टॅप करात.
+txt_this_lesson_is_still_cooking,This lesson is still cooking!,हो धडो अजून तयार जाता!
+txt_we_couldn_t_find_this_3d_lesson_yet_it_may_be_on_its_way_che,We couldn't find this 3D lesson yet. It may be on its way — check back soon.,आमकां हो 3D धडो अजून मेळ्ळो ना. तो येवपाच्या वाटेर आसूं येता — बेगीनूच परत पळयात.
+txt_a_piece_got_jumbled,A piece got jumbled,एक कुडको घुस्पल्लो
+txt_this_lesson_didn_t_open_properly_give_it_another_go,This lesson didn't open properly. Give it another go!,हो धडो बरो उगडलो ना. परत एक फावट यत्न करात!
+txt_new_adventures_are_on_the_way,New adventures are on the way! 🚀,नवे साहस येवपाच्या वाटेर आसात! 🚀
+txt_your_3d_lessons_are_being_packed_for_launch_check_back_soon,Your 3D lessons are being packed for launch — check back soon!,तुमचे 3D धडे सुरवाती खातीर तयार जातात — बेगीनूच परत पळयात!
+txt_you_re_exploring_from_outside_mitra_s_map,You're exploring from outside MITRA's map! 🗺️,तुमी MITRA च्या नकाशा भायल्यान सोदतात! 🗺️
+txt_these_3d_lessons_aren_t_available_in_your_area_yet_they_re_r,These 3D lessons aren't available in your area yet — they're rolling out to new regions soon.,हे 3D धडे तुमच्या वाठारांत अजून उपलब्ध नात — ते बेगीनूच नव्या वाठारांनी पावतले.
+txt_male,Male,दादलो
+txt_female,Female,बायल
+txt_other,Other,हेर
+txt_mother,Mother,आवय
+txt_father,Father,बापूय
+txt_self,Self,हांव स्वता
+txt_class_1,Class 1,वर्ग 1
+txt_class_2,Class 2,वर्ग 2
+txt_class_3,Class 3,वर्ग 3
+txt_class_4,Class 4,वर्ग 4
+txt_class_5,Class 5,वर्ग 5
+txt_class_6,Class 6,वर्ग 6
+txt_class_7,Class 7,वर्ग 7
+txt_class_8,Class 8,वर्ग 8
+txt_class_9,Class 9,वर्ग 9
+txt_class_10,Class 10,वर्ग 10
+txt_class_11,Class 11,वर्ग 11
+txt_class_12,Class 12,वर्ग 12
+txt_location_permission_was_denied_please_allow_it_and_try_again,Location permission was denied. Please allow it and try again.,जाग्याची परवानगी न्हयकारली. ती दियात आनी परत यत्न करात.
+txt_location_permission_is_permanently_blocked_please_enable_it_,Location permission is permanently blocked. Please enable it in Settings.,जाग्याची परवानगी कायमची बंद आसा. ती सेटिंग्सांत चालू करात.
+txt_location_services_are_off_please_turn_them_on_and_try_again,Location services are off. Please turn them on and try again.,लोकेशन सेवा बंद आसात. त्यो चालू करात आनी परत यत्न करात.
+txt_location_detection_timed_out_please_try_again,Location detection timed out. Please try again.,जागो सोदपाचो वेळ सोंपलो. परत यत्न करात.
+txt_location_detected_but_address_lookup_failed_please_check_you,Location detected but address lookup failed. Please check your internet connection and try again.,"जागो मेळ्ळो, पूण पत्तो सोदूंक जालो ना. तुमचें इंटरनेट कनेक्शन तपासात आनी परत यत्न करात."
+txt_session_expired_please_sign_in_again,Session expired. Please sign in again.,सत्राची मुदत सोंपल्या. परत साइन इन करात.
+txt_could_not_detect_location_please_try_again,Could not detect location. Please try again.,जागो सोदूंक जालो ना. परत यत्न करात.
+txt_allow_location_access_to_continue,Allow location access to continue.,फुडें वचपाक जाग्याची परवानगी दियात.
+txt_could_not_get_your_location_try_again_outdoors,Could not get your location. Try again outdoors.,तुमचो जागो मेळ्ळो ना. भायर वचून परत यत्न करात.
+txt_could_not_verify_your_location_check_your_connection,Could not verify your location. Check your connection.,तुमचो जागो पडताळूंक जालो ना. तुमचें कनेक्शन तपासात.
+txt_mitra_is_not_yet_available_in_your_location,MITRA is not yet available in your location.,MITRA तुमच्या जाग्यार अजून उपलब्ध ना.
+txt_turn_on_location_to_access_your_state_s_lessons,Turn on location to access your state's lessons.,तुमच्या राज्याचे धडे पळोवंक लोकेशन चालू करात.
+txt_move_your_phone_slowly_to_find_the_floor,Move your phone slowly to find the floor…,जमीन सोदपाक तुमचो फोन हळूहळू हालयात…
+txt_good_morning,"Good morning,","बरी सकाळ,"
+txt_good_afternoon,"Good afternoon,","बरो दनपार,"
+txt_good_evening,"Good evening,","बरी सांज,"
+txt_how_do_i_take_a_quiz,How do I take a quiz?,हांव क्विज कशी दिवं?
+txt_open_the_learn_tab_pick_a_subject_tap_any_quiz_card_and_answ,"Open the Learn tab, pick a subject, tap any quiz card, and answer each question. You will see an explanation after every answer.","'शिकात' टॅब उगडात, एक विशय वेंचात, खंयच्याय क्विज कार्डाचेर टॅप करात आनी दर एका प्रस्नाची जाप दियात. दर जापे उपरांत तुमकां स्पश्टीकरण दिसतलें."
+txt_how_do_i_earn_xp,How do I earn XP?,हांव XP कशे जोडूं?
+txt_you_earn_xp_by_completing_quizzes_and_viewing_3d_ar_lessons_,You earn XP by completing quizzes and viewing 3D AR lessons. Your total XP shows on your profile.,क्विज पुराय करून आनी 3D AR धडे पळोवन तुमी XP जोडटात. तुमचे एकूण XP तुमच्या प्रोफायलार दिसतात.
+txt_why_can_i_change_my_class_only_once_in_90_days,Why can I change my class only once in 90 days?,हांव म्हजो वर्ग 90 दिसांनी फकत एकदांच कित्याक बदलूं येता?
+txt_your_class_sets_your_learning_path_to_keep_it_stable_class_c,"Your class sets your learning path. To keep it stable, class changes are limited to once every 90 days.","तुमचो वर्ग तुमची शिकपाची वाट थारायता. ती थीर दवरपाक, वर्ग दर 90 दिसांनी फकत एकदांच बदलूं येता."
+txt_how_do_i_change_the_app_language_or_theme,How do I change the app language or theme?,ॲपाची भास वा थीम हांव कशी बदलूं?
+txt_go_to_profile_edit_profile_for_language_and_profile_themes_f,"Go to Profile → Edit Profile for language, and Profile → Themes for appearance.","भाशे खातीर प्रोफायल → प्रोफायल बदलात, आनी रुपा खातीर प्रोफायल → थीम हांगा वचात."
+txt_all,All,सगळे
+student_viewed,VIEWED,पळयलें
+student_watched_pct,Watched {pct}%,{pct}% पळयलें
+student_quiz_unlocked,Quiz unlocked,क्विज आतां उगडी आसा
+student_quiz_unlocks_at,Quiz unlocks at {need}%,{need}% उपरांत क्विज उगडटा
+tier_jigyasu,Jigyasu,जिज्ञासू
+tier_anveshak,Anveshak,अन्वेशक
+tier_vidwan,Vidwan,विद्वान
+tier_acharya,Acharya,आचार्य
+tier_gyani,Gyani,ग्यानी
+ar_point_camera_at_page,Point the camera at the textbook page,कॅमेरा पाठ्यपुस्तकाच्या पानाचेर धरात
+ar_page_found_placing,"Page found, placing the model…","पान मेळ्ळें, मॉडेल दवरता…"
+ar_keep_page_in_view,Keep the page in view,पान कॅमेरा मुखार दवरात
+ar_could_not_load_page_image,Couldn't load the page image. Check your connection.,पानाची प्रतिमा लोड जाली ना. तुमचें कनेक्शन तपासात.
+ar_page_image_not_trackable,ARCore can't recognise this page image (too few details).,ARCore ह्या पानाची प्रतिमा वळखूंक शकना (खूब उणे तपशील).
+ar_model_could_not_load,The 3D model could not be loaded.,3D मॉडेल लोड जालें ना.
+ar_use_web_scanner,Use the web scanner,वेब स्कॅनर वापरात
+ar_point_camera_page_video,Point your camera at the page to see the model or a video on it.,पानार मॉडेल वा व्हिडियो पळोवंक तुमचो कॅमेरा पानाचेर धरात.
+ar_view_video,Video,व्हिडियो
+ar_video_could_not_play,The video could not be played. Check your internet.,व्हिडियो चलूंक ना. तुमचें इंटरनेट तपासात.
+ar_video_preparing,Preparing video,व्हिडियो तयार जाता
+fun_power_level,Power level {n}!,शक्तीची पातळी {n}!
+fun_power_next,{left} more days to power level {next},शक्तीची पातळी {next} पावपाक आनीक {left} दीस
+fun_goal_today,Today's hero missions,आयचीं हिरोचीं मिशनां
+fun_goal_done,Today's goal done — super hero work!,आयचें ध्येय पुराय — सुपर हिरोचें काम!
+fun_goal_loading,Getting your missions ready…,तुमचीं मिशनां तयार जातात…
+fun_mission_watch,Watch: {title},पळयात: {title}
+fun_mission_quiz,Answer the quiz: {title},क्विजाची जाप दियात: {title}
+fun_mission_revise,Replay any lesson or retry a quiz,खंयचोय धडो परत पळयात वा क्विज परत दियात
+fun_my_heroes,My heroes,म्हजे हिरो
+fun_heroes_empty,Your heroes appear here when your lessons load.,तुमचे धडे लोड जातकच तुमचे हिरो हांगा दिसतले.
+fun_hero_of,{subject} hero · tap for power move,{subject} हिरो · ताची शक्तीची चाल पळोवंक टॅप करात
+fun_costume_pct,Costume {pct}% complete,पोशाक {pct}% पुराय
+fun_costume_full,Fully suited up — a true Gyani hero!,पुराय पोशाक तयार — खरो ग्यानी हिरो!
+fun_costume_next,Learn more {subject} to unlock the next piece.,फुडलो कुडको उगडपाक {subject} आनीक शिकात.
+fun_piece_1,Hero T-shirt with emblem patch,चिन्ह आशिल्लो हिरो टी-शर्ट
+fun_piece_2,Mask and full hero suit,मुखवटो आनी पुराय हिरो पोशाक
+fun_piece_3,Flowing cape and power belt,व्हांवतो केप आनी शक्तीचो पट्टो
+fun_piece_4,"Gloves, hero boots and shoulder guards","हातमोजे, हिरोचे बूट आनी खांद्याचें राखण"
+fun_piece_5,"Gold armour, headpiece and power aura","भांगराचें कवच, माथ्याचें आनी शक्तीची आभा"
+tab_heroes,Heroes,हिरो
+fun_hq_title,Hero HQ,हिरो HQ
+fun_hq_rank,Hero rank,हिरोचो दर्जो
+fun_hq_rank_max,{xp} XP · top rank!,{xp} XP · सगळ्यांत वयलो दर्जो!
+fun_hq_rank_next,{xp} XP · {left} XP to {rank},{xp} XP · {rank} पावपाक आनीक {left} XP
+fun_hq_subject_heroes,Subject heroes,विशयांचे हिरो
+fun_hq_more,Collect and share,एकठांय करात आनी वांटात
+fun_hq_cards,Hero cards,हिरो कार्डां
+fun_hq_cards_sub,{got} of {all} collected,{all} पयकीं {got} एकठांय केल्यांत
+fun_hq_parent,Parent card,आवय-बापाय खातीर कार्ड
+fun_hq_parent_sub,Share this week's report,ह्या सप्तकाचो अहवाल वांटात
+fun_hq_medals,Hero medals,हिरो पदकां
+fun_album_title,Hero cards · {got} of {all},हिरो कार्डां · {all} पयकीं {got}
+fun_album_empty,Cards appear here for lessons that have a textbook page to scan.,स्कॅन करपाक पाठ्यपुस्तकाचें पान आशिल्ल्या धड्यांचीं कार्डां हांगा दिसतलीं.
+fun_card_locked_hint,Scan this lesson's textbook page to unlock the card.,कार्ड उगडपाक ह्या धड्याचें पाठ्यपुस्तकाचें पान स्कॅन करात.
+fun_new,NEW,नवें
+fun_card_unlocked_on,Unlocked on {date},{date} दिसा उगडलें
+fun_close,Close,बंद करात
+fun_new_card,New hero card!,नवें हिरो कार्ड!
+fun_new_card_sub,See it in Hero HQ → Hero cards,तें हिरो HQ → हिरो कार्डां हांगा पळयात
+fun_parent_title,Weekly card for parents,आवय-बापाय खातीर सप्तकाचें कार्ड
+fun_parent_share,Share with family,कुटुंबा वांगडा वांटात
+fun_parent_share_text,This week's MITRA learning card,ह्या सप्तकाचें MITRA शिकपाचें कार्ड
+fun_parent_share_failed,Could not share the card. Try again.,कार्ड वांटूंक जालें ना. परत यत्न करात.
+fun_parent_header,MITRA weekly hero report,MITRA सप्तकाचो हिरो अहवाल
+fun_parent_streak,day streak,सलग दीस
+fun_parent_xp,total XP,एकूण XP
+fun_parent_lessons,lessons this week,ह्या सप्तकाचे धडे
+fun_parent_quizzes,quizzes this week,ह्या सप्तकाच्यो क्विज
+fun_parent_cards,new hero cards,नवीं हिरो कार्डां
+fun_parent_footer,Learning with MITRA — ask me what I learnt!,MITRA वांगडा शिकप — हांव कितें शिकलों तें म्हाका विचारात!
+fun_heroes_none,Your heroes are hiding! Open any lesson to meet that subject's hero.,तुमचे हिरो लिपल्यात! त्या विशयाच्या हिरोक मेळपाक खंयचोय धडो उगडात.
+fun_heroes_hidden,{n} more heroes are hiding. Open a lesson in a new subject to meet one.,आनीक {n} हिरो लिपल्यात. एकल्याक मेळपाक नव्या विशयाचो धडो उगडात.
+quiz_picture,Picture,चित्र
+quiz_seq_hint,Tap the steps in the right order · {n} left,पावलां योग्य क्रमान टॅप करात · {n} उरल्यांत
+quiz_seq_ready,All set! Now check your order.,सगळें तयार! आतां तुमचो क्रम तपासात.
+quiz_seq_clear,Clear,पुसात
+quiz_seq_check,Check my order,म्हजो क्रम तपासात
+terr_checking,Checking your location…,तुमचो जागो तपासता…
+terr_outside_title,MITRA works only in {state},MITRA फकत {state} हांगाच चलता
+terr_outside_body,"You are outside {state}, your registered state. Lessons, quizzes and syncing stay paused until you are back. Your progress is safe on this phone.","तुमी तुमच्या नोंदणी केल्ल्या {state} राज्या भायर आसात. तुमी परत येमेरेन धडे, क्विज आनी सिंक बंद उरतले. तुमची प्रगती ह्या फोनार सुरक्षीत आसा."
+terr_need_location,Turn on location,लोकेशन चालू करात
+terr_need_location_body,"MITRA needs to confirm you are in {state} before lessons open. Turn on location and tap Check again. If location is already on, switch it off and on once.","धडे उगडचे आदीं तुमी {state} हांगा आसात हें MITRA न निश्चीत करपाक जाय. लोकेशन चालू करात आनी 'परत तपासात' चेर टॅप करात. लोकेशन पयलींच चालू आसल्यार, एकदां बंद करून परत चालू करात."
+terr_unsaved_title,Saved lessons only,फकत सांबाळिल्ले धडे
+terr_unsaved_body,"Your location is not confirmed, so only lessons saved on this phone open. Turn on location in {state} to open this one.","तुमचो जागो निश्चीत जावंक ना, देखून फकत ह्या फोनार सांबाळिल्ले धडेच उगडटात. हो धडो उगडपाक {state} हांगा लोकेशन चालू करात."
+terr_check_again,Check again,परत तपासात
+terr_back,Back to lessons,धड्यांक परत वचात
+terr_rights,Your data rights,तुमच्या डेटाचे हक्क
+terr_grievance,Grievance officer,गाऱ्हाणीं अधिकारी
+terr_privacy,Privacy policy,खाजगीपणाचें धोरण
+terr_terms,Terms of use,वापराच्यो अटी
+student_new_badge,NEW,नवें
+txt_science,Science,विज्ञान
+txt_maths,Maths,गणीत
+txt_mathematics,Mathematics,गणीत
+txt_history,History,इतिहास
+txt_geography,Geography,भूगोल
+txt_english,English,इंग्लीश
+txt_hindi,Hindi,हिंदी
+txt_social_science,Social Science,समाजशास्त्र
+txt_computer_science,Computer Science,संगणक विज्ञान
+txt_physics,Physics,भौतिकशास्त्र
+txt_chemistry,Chemistry,रसायनशास्त्र
+txt_biology,Biology,जीवशास्त्र
+txt_evs,EVS,परिसर अभ्यास
+txt_civics,Civics,नागरिकशास्त्र
+txt_economics,Economics,अर्थशास्त्र
+txt_sanskrit,Sanskrit,संस्कृत
+txt_regional_language,Regional language,प्रादेशीक भास
+txt_any_subject,Any subject,खंयचोय विशय
+fun_locked,locked,कुलूपबंद
+home_lesson_caps,LESSON,धडो
+ar_gesture_turn_body,Drag with one finger to turn it around.,तें घुंवडावंक एका बोटान ओडात.
+ar_gesture_zoom_title,Zoom,झूम करात
+ar_gesture_zoom_body,Pinch with two fingers to make it bigger or smaller.,तें व्हड वा ल्हान करपाक दोन बोटांनी पिंच करात.
+ar_gesture_move_body,Drag with two fingers to move it on the screen.,स्क्रीनार तें हालोवंक दोन बोटांनी ओडात.
+terr_open_location_settings,Open location settings,लोकेशन सेटिंग्स उगडात
+terr_allow_location,Allow location for MITRA,MITRA क लोकेशनाची परवानगी दियात
+fun_hq_tier_next,{pct}% achieved · {left}% more to {rank},{pct}% पावले · {rank} पावपाक आनीक {left}%
+fun_hq_tier_max,{pct}% achieved · top rank!,{pct}% पावले · सगळ्यांत वयलो दर्जो!
+fun_costume_full_subject,Fully suited up — all of {subject} done!,पुराय पोशाक तयार — {subject} सगळो पुराय!
+txt_meet_your_superhero,"Meet Your Superhero,","मेळात तुमच्या सुपरहिरोक,"
+txt_who_grows_with_you,Who Grows With You,जो तुमचे वांगडा वाडटा
+txt_every_subject_has_its_own_hero_jeevak_for_biology_vidyut_for,"Every subject has its own hero — Jeevak for Biology, Vidyut for Physics and more. Watch lessons and ace quizzes to suit them up, piece by piece, all the way to gold armour. Tap your hero to see their power move!","दर विशयाचो आपलो हिरो आसा — जीवशास्त्रा खातीर जीवक, भौतिकशास्त्रा खातीर विद्युत आनी आनीक. धडे पळयात आनी क्विजांत बरे गूण मेळयात, आनी ताका कुडको कुडको करून भांगराच्या कवचा मेरेन पोशाक घालात. तुमच्या हिरोची शक्तीची चाल पळोवंक ताचेर टॅप करात!"
+txt_collect_hero_cards,"Collect Hero Cards,","हिरो कार्डां एकठांय करात,"
+txt_show_your_family,Show Your Family,तुमच्या कुटुंबाक दाखयात
+txt_scan_your_textbook_pages_to_unlock_hero_cards_for_your_album,"Scan your textbook pages to unlock hero cards for your album. Every week, share your Hero Report with your parents on WhatsApp, Instagram, Facebook or any messaging app — your streak, lessons and new cards in one bright picture.","तुमच्या आल्बमा खातीर हिरो कार्डां उगडपाक तुमच्या पाठ्यपुस्तकाचीं पानां स्कॅन करात. दर सप्तकाक तुमचो हिरो अहवाल तुमच्या आवय-बापाय वांगडा WhatsApp, Instagram, Facebook वा खंयच्याय मेसेजिंग ॲपार वांटात — तुमचे सलग दीस, धडे आनी नवीं कार्डां एकाच उजळ चित्रांत."
+onb_hero_report,Hero Report,हिरो अहवाल
+quiz_leave_title,Leave the quiz?,क्विज सोडची?
+quiz_leave_body,Your answers are saved. Open this quiz again within 7 days to continue from question {n}.,तुमच्यो जापो सांबाळ्ळ्यात. प्रस्न {n} सावन फुडें वचपाक ही क्विज 7 दिसां भितर परत उगडात.
+quiz_leave_stay,Stay,रावात
+quiz_leave_go,Leave,सोडात
+quiz_leave_tip,Leave the quiz,क्विज सोडात
+quiz_start_rule,"One try per question. If you leave, you'll continue from here next time.","दर प्रस्नाक एकूच संद. तुमी सोडल्यार, फुडल्या फावटीं हांगा सावन फुडें वचतले."
+learn_quiz_continue,Continue · {done}/{total},फुडें वचात · {done}/{total}
+legal_terms_updated_title,Terms of Use updated,वापराच्यो अटी अद्ययावत जाल्यो
+legal_terms_updated_body,We have updated our Terms of Use. Please take a moment to read them.,आमी आमच्यो वापराच्यो अटी अद्ययावत केल्यात. त्यो वाचपाक थोडो वेळ काडात.
+legal_read_now,Read,वाचात
+ok,OK,बरें
+auth_err_too_many,Too many OTP requests from this phone. Please wait a while and try again.,ह्या फोनावयल्यान खूब OTP विनंत्यो आयल्यात. कांय वेळ थांबून परत यत्न करात.
+auth_err_quota,The OTP service is busy right now. Please try again later.,OTP सेवा आतां व्यस्त आसा. उपरांत परत यत्न करात.
+auth_err_invalid_number,This mobile number is not valid. Please check it.,हो मोबायल नंबर योग्य ना. तो तपासात.
+auth_err_network,No internet connection. Please connect and try again.,इंटरनेट कनेक्शन ना. कनेक्ट करून परत यत्न करात.
+auth_err_check_cancelled,The security check was not completed. Please try again.,सुरक्षा तपासणी पुराय जावंक ना. परत यत्न करात.
+auth_err_app_check,This copy of MITRA could not be verified. Please install the latest version.,MITRA ची ही प्रत पडताळूंक जाली ना. नवी आवृत्ती इन्स्टॉल करात.
+auth_err_not_allowed,OTP by SMS is not available for this number right now.,ह्या नंबराक SMS वरवीं OTP आतां उपलब्ध ना.
+auth_otp_notice_title,MITRA: your OTP has arrived,MITRA: तुमचो OTP आयला
+auth_otp_notice_body,Tap to open MITRA and fill in the code.,MITRA उगडून कोड भरपाक टॅप करात.
+auth_open_sms_hint,"Tap the circle, open the OTP message (in Google Messages: profile photo → Spam), copy the code and come back.","वाटकुळाचेर टॅप करात, OTP संदेश उगडात (Google Messages त: प्रोफायल फोटो → Spam), कोड कॉपी करात आनी परत येयात."
+auth_open_sms_manually,"Open your SMS app, find the OTP (in Google Messages: profile photo → Spam), copy it and come back.","तुमचें SMS ॲप उगडात, OTP सोदात (Google Messages त: प्रोफायल फोटो → Spam), तो कॉपी करात आनी परत येयात."
+auth_checking_phone,Checking this phone… a security page may open for a few seconds.,हो फोन तपासता… कांय सेकंदां खातीर एक सुरक्षा पान उगडूं येता.
+auth_otp_read_signing_in,OTP received — signing you in…,OTP मेळ्ळो — तुमकां साइन इन करता…
+auth_otp_on_its_way,OTP sent. It usually arrives within a minute.,OTP धाडला. तो सामान्य एका मिनटा भितर पावता.
+auth_get_your_otp,Get your OTP,तुमचो OTP मेळयात
+auth_open_sms_copy_otp,"Open SMS
+& copy OTP","SMS उगडात
+आनी OTP कॉपी करात"
+auth_watch_for_popup_s,"Watch for
+the pop-up
+{s}s","पॉप-अप
+खातीर पळयात
+{s} सेकंद"
+auth_allow_or_copy_hint,"When Android asks, tap ""Allow"" and the code fills in by itself.
+No pop-up? Tap the circle. In Google Messages, tap your profile photo (top right) → Spam. Open the OTP message, copy the code and come back. Not there yet? Wait a minute and look again.","Android विचारतकच ""Allow"" चेर टॅप करात आनी कोड आपसूक भरतलो.
+पॉप-अप ना? वाटकुळाचेर टॅप करात. Google Messages त, तुमच्या प्रोफायल फोटोचेर (वयर उजवे वटेन) → Spam टॅप करात. OTP संदेश उगडात, कोड कॉपी करात आनी परत येयात. अजून पावलो ना? एक मिनीट थांबून परत पळयात."
+auth_resend_otp,Resend OTP,OTP परत धाडात
+auth_change_number,← Change Number,← नंबर बदलात
+auth_student_full_name,Student's Full Name,विद्यार्थ्याचें पुराय नांव
+auth_near_district_border,You are near a district border,तुमी जिल्ह्याच्या शिमे लागीं आसात
+auth_choose_your_district_nearby,Which of these is your district?,हातूंतलो तुमचो जिल्हो खंयचो?
+auth_select_your_district,Select your district,तुमचो जिल्हो वेंचात
+consent_policy_updated,Our Privacy Policy has been updated. Please read it and accept again to continue.,आमचें खाजगीपणाचें धोरण अद्ययावत जालां. फुडें वचपाक तें वाचून परत मान्य करात.
+legal_version_line,Version {v},आवृत्ती {v}
+quiz_resumed_rule,Resuming your quiz — answers already given stay as they are.,तुमची क्विज फुडें चालू जाता — पयलीं दिल्ल्यो जापो तशोच उरतात.
+student_choose_phone_owner,Please choose whose phone this is.,हो फोन कोणाचो तें वेंचात.

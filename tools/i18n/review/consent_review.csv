@@ -1,0 +1,30 @@
+﻿key,English,mni,sat
+consent.title,Consent Required,ꯑꯌꯥꯕ ꯂꯧꯕ ꯃꯊꯧ ꯇꯥꯏ,ᱥᱚᱱᱛᱚᱨᱚ ᱞᱟᱹᱠᱛᱤ ᱾
+consent.eyebrow,Data & Privacy,ꯗꯦꯇꯥ & ꯄ ꯭ ꯔꯥꯏꯚꯦꯁꯤ,ᱛᱟᱹᱞᱤᱠᱟ ᱟᱨ ᱜᱚᱭᱟᱨᱚᱱ ᱾
+consent.badge_moe,🇮🇳  MoE,ꯑꯦꯝ. ꯑꯣ. ꯏ,ᱮᱢᱳᱭᱮ ᱾
+consent.intro,"MITRA collects learning data under the Digital Personal Data Protection Act, 2023 (DPDPA). Please read and confirm below before continuing.","MITRA ꯅ ꯗꯤꯖꯤꯇꯦꯜ ꯄꯔꯁꯅꯦꯜ ꯗꯦꯇꯥ ꯄ ꯭ ꯔꯣꯇꯦꯛꯁꯟ ꯑꯦꯛꯠ, 2023 (DPDPA) ꯒꯤ ꯃꯈꯥꯗ ꯇꯝꯕꯒꯤ ꯗꯦꯇꯥ ꯈꯣꯝꯖꯤꯜꯂꯤ ꯫ ꯆꯥꯟꯕꯤꯗꯨꯅ ꯃꯈꯥ ꯆꯠꯊꯗ ꯭ ꯔꯤꯉꯩ ꯃꯃꯥꯡꯗ ꯃꯈꯥꯗ ꯄꯥꯕꯤꯌꯨ ꯑꯃꯁꯨꯡ ꯀꯟꯐꯥꯔꯝ ꯇꯧꯕꯤꯌꯨ ꯫","MITRA ᱰᱤᱡᱮᱴᱮᱞ ᱯᱮᱥᱱᱮᱞ ᱰᱮᱴᱟ ᱯᱨᱚᱠᱮᱴᱮᱥᱚᱱ ᱮᱠᱴ, 2023 (DPDPA) ᱨᱮᱭᱟᱜ ᱟᱶᱛᱟᱨᱮ ᱥᱮᱪᱮᱫ ᱨᱮᱭᱟᱜ ᱰᱮᱴᱟ ᱠᱚ ᱥᱟᱧᱪᱟᱣ ᱞᱮᱫᱟ ᱾ ᱪᱟᱞᱟᱣᱟᱱ ᱢᱟᱲᱟᱝ ᱚᱱᱩᱢᱟᱹᱱ ᱠᱟᱛᱮ ᱞᱟᱛᱟᱨ ᱨᱮ ᱯᱟᱲᱦᱟᱣ ᱢᱮ ᱟᱨ ᱥᱟᱹᱵᱩᱫ ᱢᱮ ᱾"
+consent.collect_title,📋  What MITRA Collects,MITRA ꯀꯔꯝꯕ ꯈꯣꯝꯒꯠꯄꯒꯦ,MITRA ᱪᱮᱫ ᱠᱚ ᱥᱮᱞᱮᱫᱼᱟ
+consent.collect_1,Quiz scores & attempts,ꯀ ꯭ ꯋꯤꯖ ꯁ ꯭ ꯀꯣꯔꯁꯤꯡ & ꯍꯣꯠꯅꯔꯤꯕꯁꯤꯡ,ᱠᱩᱭᱤᱡ ᱥᱠᱳᱨ ᱟᱨ ᱨᱤᱠᱟᱹ ᱾
+consent.collect_2,AR session duration & topics viewed,AR ꯃꯤꯐꯝꯒꯤ ꯃꯇꯝ ꯑꯃꯁꯨꯡ ꯌꯦꯡꯈꯤꯕ ꯍꯤꯔꯝꯁꯤꯡ,AR ᱥᱮᱥᱚᱱ ᱨᱮᱭᱟᱜ ᱚᱠᱛᱚ ᱟᱨ ᱧᱮᱞ ᱟᱠᱟᱱ ᱛᱟᱹᱞᱤᱠᱟ
+consent.collect_3,Time spent learning per subject,ꯁꯕꯖꯦꯛ ꯑꯃꯗ ꯇꯝꯕꯗ ꯆꯪꯈꯤꯕ ꯃꯇꯝ,ᱡᱚᱛᱚ ᱥᱟᱛᱟᱢ ᱨᱮ ᱥᱮᱪ ᱞᱟᱹᱜᱤᱫ ᱚᱠᱛᱚ ᱦᱟᱛᱟᱣ ᱢᱮ ᱾
+consent.collect_4,Device type & connectivity (rural/urban),ꯈꯨꯠꯂꯥꯏꯒꯤ ꯃꯈꯜ ꯑꯃꯁꯨꯡ ꯀꯣꯟꯇꯦꯛꯚꯤꯇꯤ (ꯈꯨꯡꯒꯪ/ꯁꯍꯔ),ᱰᱩᱭᱤᱥ ᱨᱮᱭᱟᱜ ᱞᱮᱠᱟᱱ ᱟᱨ ᱡᱳᱜᱟᱡᱳᱜ (ᱟᱛᱳ/ᱥᱟᱦᱟᱨ)
+consent.collect_5,"State & district (approximate location used once, not stored)","ꯔꯥꯖ ꯭ ꯌ ꯑꯃꯁꯨꯡ ꯖꯤꯂꯥ (ꯃꯇꯝ ꯑꯃꯗ ꯁꯤꯖꯤꯟꯅꯈꯤꯕ ꯆꯥꯎꯔꯥꯛꯅ ꯃꯐꯝ, ꯂꯤꯗꯨꯅ ꯊꯝꯗ ꯭ ꯔꯤꯕ)","ᱯᱚᱱᱚᱛ ᱟᱨ ᱦᱚᱱᱚᱛ (ᱚᱱᱢᱟᱱ ᱴᱷᱟᱶ ᱢᱤᱫ ᱚᱠᱛᱮ ᱵᱮᱣᱦᱟᱨ ᱦᱳᱭ ᱞᱮᱱᱟ, ᱫᱚᱦᱚ ᱵᱟᱝ ᱦᱩᱭ ᱟᱠᱟᱱᱟ)"
+consent.reason_title,🎯  Why We Collect It,ꯑꯩꯈꯣꯏꯅ ꯃꯁꯤ ꯀꯔꯝꯅ ꯈꯣꯝꯒꯠꯄꯒꯦ,ᱟᱢ ᱱᱚᱶᱟ ᱫᱚ ᱪᱮᱫ ᱞᱟᱹᱜᱤᱫ ᱠᱚ ᱥᱮᱞᱮᱫ ᱮᱫᱟ
+consent.reason_1,Track your learning progress,ꯅꯍꯥꯛꯀꯤ ꯃꯍꯩ ꯇꯝꯕꯒꯤ ꯆꯥꯎꯈꯠꯄ ꯑꯗꯨ ꯌꯦꯡꯁꯤꯟꯕꯤꯌꯨ,ᱟᱢᱟᱜ ᱥᱮᱪᱮᱫ ᱨᱮᱭᱟᱜ ᱞᱟᱦᱟ ᱥᱮᱫ ᱧᱮᱞ ᱫᱚᱦᱚ ᱢᱮ ᱾
+consent.reason_2,Anonymised reports to Ministry of Education,ꯑꯦꯖꯨꯀꯦꯁꯟ ꯃꯟꯇ ꯭ ꯔꯤꯗ ꯃꯤꯡ ꯅꯥꯏꯗꯕ ꯄꯥꯎꯗꯝꯁꯤꯡ ꯄꯤꯔꯛꯎ,ᱥᱮᱪᱮᱫ ᱢᱚᱱᱛᱚᱨᱚ ᱴᱷᱮᱱ ᱵᱟᱝ ᱧᱩᱛᱩᱢ ᱛᱮ ᱰᱚᱜᱚᱨ ᱾
+consent.reason_3,Improve app quality & safety,ꯑꯦꯞ ꯀ ꯭ ꯋꯥꯂꯤꯇꯤ ꯑꯃꯁꯨꯡ ꯁꯦꯐꯇꯤ ꯐꯒꯠꯍꯟꯂꯨ,ᱮᱯ ᱨᱮᱭᱟᱜ ᱜᱩᱱ ᱟᱨ ᱨᱩᱠᱷᱟᱹᱭᱤ ᱵᱟᱹᱲᱛᱤ ᱢᱮ ᱾
+consent.rights_title,Your Rights under DPDPA 2023,DPDPA 2023ꯒꯤ ꯃꯈꯥꯗ ꯅꯍꯥꯛꯀꯤ ꯍꯛꯁꯤꯡ,DPDPA 2023 ᱨᱮᱭᱟᱜ ᱞᱟᱛᱟᱨ ᱨᱮ ᱟᱢᱟᱜ ᱮᱱᱮᱢ ᱾
+consent.right_1,Access your data anytime from Profile,ꯄ ꯭ ꯔꯣꯐꯥꯏꯜꯗꯒꯤ ꯃꯇꯝ ꯑꯃꯍꯦꯛꯇꯗ ꯅꯍꯥꯛꯀꯤ ꯗꯦꯇꯥ ꯑꯗꯨ ꯂꯧꯁꯤꯟꯕꯤꯌꯨ,ᱯᱨᱳᱯᱷᱟᱭᱤᱞ ᱠᱷᱚᱱ ᱡᱟᱦᱟᱸ ᱚᱠᱛᱚ ᱜᱮ ᱟᱢᱟᱜ ᱰᱮᱴᱟ ᱧᱟᱢ ᱢᱮ ᱾
+consent.right_2,Request deletion — erased within 7 days,ꯀꯛꯊꯠꯅꯕ ꯍꯥꯏꯖꯕ-ꯅꯨꯃꯤꯠ 7ꯅꯤꯒꯤ ꯃꯅꯨꯡꯗ ꯃꯨꯊꯠꯂꯦ,ᱵᱚᱱᱚᱫᱚᱞ ᱨᱮᱭᱟᱜ ᱥᱟᱨᱦᱟᱶᱼ 7 ᱢᱟᱦᱟ ᱢᱩᱫ ᱨᱮ ᱢᱮᱲᱟᱹᱣ ᱢᱮ ᱾
+consent.right_3,Withdraw consent — account will be deactivated,ꯑꯌꯥꯕ ꯂꯧꯊꯣꯛꯎ-ꯑꯦꯀꯥꯎꯟꯠ ꯑꯗꯨ ꯑꯦꯛꯇꯤꯕꯦꯠ ꯇꯧꯒꯅꯤ,ᱥᱳᱯᱨᱳᱫᱽ ᱨᱩᱣᱟᱹᱲ ᱢᱮᱼ ᱮᱠᱟᱣᱩᱱᱴ ᱫᱚ ᱵᱮᱼᱥᱟᱠᱷᱤᱭ ᱦᱩᱭᱩᱜᱼᱟ ᱾
+consent.right_4,Data never sold to third parties,ꯗꯦꯇꯥ ꯑꯁꯤ ꯊꯥꯔ ꯭ ꯗ ꯄꯥꯔꯇꯤꯁꯤꯡꯗ ꯌꯣꯟꯕ ꯉꯝꯈꯤꯗꯦ ꯫,
+consent.right_5,All data encrypted at rest and in transit,ꯗꯦꯇꯥ ꯄꯨꯝꯅꯃꯛ ꯔꯤꯁ ꯭ ꯠ ꯑꯃꯁꯨꯡ ꯇ ꯭ ꯔꯥꯟꯖꯤꯁꯇ ꯑꯦꯟꯀ ꯭ ꯔꯤꯞ ꯇꯧꯔꯦ,ᱥᱟᱱᱟᱢ ᱰᱮᱴᱟ ᱨᱮᱥᱴ ᱟᱨ ᱴᱨᱮᱱᱡᱤᱴ ᱨᱮ ᱮᱱᱠᱨᱤᱯᱴ ᱠᱚᱨᱟᱣ ᱦᱳᱭᱳᱜᱼᱟ ᱾
+consent.parent_pre,I confirm I am a parent/guardian (or above 18) and consent to MITRA collecting my child's learning data as described above under ,,
+consent.parent_link,DPDPA 2023,,
+consent.terms_pre,I have read and agree to the ,ꯑꯩꯅ ꯄꯥꯈ ꯭ ꯔꯦ ꯑꯃꯁꯨꯡ ꯌꯥꯔꯦ,ᱤᱧ ᱯᱟᱲᱦᱟᱣ ᱟᱠᱟᱫᱟ ᱟᱨ ᱚᱱᱟ ᱥᱟᱞᱟᱜ ᱮ ᱥᱤᱜᱤᱞ ᱟᱠᱟᱱᱟ ᱾
+consent.terms_link,Terms of Use,ꯁꯤꯖꯤꯟꯅꯕꯒꯤ ꯀꯥꯡꯂꯣꯟꯁꯤꯡ,ᱵᱮᱣᱦᱟᱨ ᱨᱮᱭᱟᱜ ᱯᱚᱨᱤᱢᱟᱱ ᱾
+consent.terms_and, and ,ꯑꯃꯁꯨꯡ,ᱟᱨ ᱾
+consent.privacy_link,Privacy Policy,ꯄ ꯭ ꯔꯥꯏꯚꯦꯁꯤ ꯄꯣꯂꯤꯁꯤ,ᱜᱚᱭᱱᱟ ᱟᱹᱨᱤ ᱾
+consent.accept,Accept & Continue,ꯂꯧꯁꯤꯟꯕꯤꯌꯨ ꯑꯃꯁꯨꯡ ꯃꯈꯥ ꯆꯠꯊꯕꯤꯌꯨ,ᱦᱟᱛᱟᱣ ᱢᱮ ᱟᱨ ᱪᱟᱞᱟᱣ ᱢᱮ ᱾
+consent.decline,Decline & Sign Out,ꯍꯟꯊꯔꯛꯎ & ꯁꯥꯏꯟ ꯑꯥꯎꯠ ꯇꯧ,ᱠᱚᱢ ᱢᱮ ᱟᱨ ᱥᱟᱭᱤᱱᱼᱟᱣᱩᱴ ᱢᱮ
+consent.decline_hint,Declining will sign you out. You can re-consent on next login.,ꯍꯟꯊꯔꯛꯄꯅ ꯅꯍꯥꯛꯄꯨ ꯈꯪꯍꯟꯒꯅꯤ ꯫ ꯃꯊꯪꯒꯤ ꯂꯣꯒꯏꯟ ꯇꯧꯕꯗ ꯅꯍꯥꯛꯅ ꯑꯃꯨꯛ ꯍꯟꯅ ꯑꯌꯥꯕ ꯄꯤꯕ ꯌꯥꯏ ꯫,ᱪᱷᱟᱹᱲ ᱵᱟᱝ ᱧᱟᱢ ᱟᱢ ᱠᱚ ᱪᱷᱟᱹᱲ ᱮ ᱮᱢᱼᱟ ᱾ ᱟᱢ ᱛᱟᱭᱚᱢ ᱫᱟᱨᱟᱢ ᱞᱚᱜᱤᱱ ᱨᱮ ᱟᱨᱦᱚᱸ ᱥᱤᱜᱤᱞ ᱫᱟᱲᱮᱭᱟᱜᱼᱟᱢ ᱾
