@@ -40,6 +40,7 @@ import '../../constants/colors.dart';
 import '../../services/achievement_engine.dart';
 import '../../services/ar_model_cache.dart';
 import '../../services/walk_in_spec.dart'; // life-size walk-in models
+import 'floor_found_banner.dart'; // loud "Floor found! Tap to place"
 import '../../providers/telemetry_provider.dart';
 import '../../services/telemetry_service.dart';
 import '../../stores/module_progress_store.dart';
@@ -117,6 +118,14 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
   bool _placed = false;
   bool _arReady = false; // set once ARView hands us the managers
   String _hint = 'Move your phone slowly to find the floor…';
+  // The floor has been found: the loud "Tap to place" banner replaces the hint.
+  bool _floorFound = false;
+  // A tap just missed the floor: the banner turns red for a moment.
+  bool _tapMissed = false;
+  // The glowing spotlight shows where the model will go (app builds from
+  // 1.0.7): a tap anywhere places it there.
+  bool _spotlight = false;
+  Timer? _missTimer;
 
   // Multi-language narration.
   Map<String, String> _audios = const {}; // lang -> url
@@ -377,6 +386,8 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
 
   @override
   void dispose() {
+    _missTimer?.cancel();
+    unawaited(FloorFoundSignal.dispose());
     final secs =
         _arStart == null ? 0 : DateTime.now().difference(_arStart!).inSeconds;
     _telemetry?.logArEnd(
@@ -494,9 +505,37 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
             ),
           ),
 
-          // ── Hint pill (only BEFORE placement; after placement the toolbar
-          //    replaces it so controls own the bottom zone) ─────────────────
-          if (!_placed)
+          // ── Floor found: big pulsing "Tap to place" banner ───────────────
+          if (!_placed && _floorFound)
+            Positioned(
+              left: 20,
+              right: 20,
+              bottom: 96,
+              child: IgnorePointer(
+                child: Center(
+                  child: FloorFoundBanner(
+                    warn: _tapMissed,
+                    title: _tapMissed
+                        ? context.tr(ref, 'ar_tap_missed_title', 'Not there!')
+                        : context.tr(ref, 'ar_floor_found', 'Floor found!'),
+                    body: _tapMissed
+                        ? context.tr(ref, 'ar_tap_missed_body',
+                            'Tap right on the highlighted floor.')
+                        : _spotlight
+                            ? context.tr(ref, 'ar_tap_to_place_spot',
+                                'Tap anywhere to place the model on the glowing spot.')
+                            : _walkIn != null
+                                ? _walkInFindHint()
+                                : context.tr(ref, 'ar_tap_to_place_loud',
+                                    'Tap the floor to place the model.'),
+                  ),
+                ),
+              ),
+            ),
+
+          // ── Hint pill (only BEFORE placement and before the floor is
+          //    found; after placement the toolbar owns the bottom zone) ──────
+          if (!_placed && !_floorFound)
             Positioned(
               left: 0,
               right: 0,
@@ -651,9 +690,18 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
     // Use it to tell the student the floor is ready.
     _sessionManager.onPlaneDetected = (_) {
       if (!mounted || _placed) return;
-      setState(() => _hint = _walkIn != null
-          ? _walkInFindHint()
-          : ref.trNow('ar_tap_floor', 'Tap the floor to place the model.'));
+      // First floor found: vibrate + chime, once per AR session.
+      if (!_floorFound) unawaited(FloorFoundSignal.play());
+      setState(() {
+        _floorFound = true;
+        _hint = _walkIn != null
+            ? _walkInFindHint()
+            : ref.trNow('ar_tap_floor', 'Tap the floor to place the model.');
+      });
+    };
+    // The spotlight is on the floor: tap anywhere to place the model on it.
+    _sessionManager.onPlacementPointer = (showing) {
+      if (mounted && !_placed) setState(() => _spotlight = showing);
     };
     // Tapping the placed model replays its animation + narration.
     _objectManager.onNodeTap = (nodes) => _replay();
@@ -661,7 +709,18 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
 
   Future<void> _onPlaneTap(List<ARHitTestResult> hits) async {
     if (_placed) return;
-    if (hits.isEmpty) return;
+    if (hits.isEmpty) {
+      // Missed the floor: say so instead of doing nothing.
+      if (_floorFound && mounted) {
+        FloorFoundSignal.miss();
+        _missTimer?.cancel();
+        setState(() => _tapMissed = true);
+        _missTimer = Timer(const Duration(milliseconds: 1600), () {
+          if (mounted) setState(() => _tapMissed = false);
+        });
+      }
+      return;
+    }
     final hit = hits.firstWhere(
       (h) => h.type == ARHitTestResultType.plane,
       orElse: () => hits.first,

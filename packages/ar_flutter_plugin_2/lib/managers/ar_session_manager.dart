@@ -47,6 +47,10 @@ class ARSessionManager {
   /// MITRA: 'found' while the page is fully tracked, 'lost' when it isn't.
   void Function(String state)? onImageTracking;
 
+  /// MITRA: the placement spotlight is on the floor (true). From then on a tap
+  /// anywhere places the model on it. Sent by app builds from 1.0.7.
+  void Function(bool showing)? onPlacementPointer;
+
   ARSessionManager(int id, this.buildContext, this.planeDetectionConfig,
       {this.debug = false}) {
     _channel = MethodChannel('arsession_$id');
@@ -214,6 +218,9 @@ class ARSessionManager {
           break;
         case 'onImageTracking':
           onImageTracking?.call(call.arguments.toString());
+          break;
+        case 'onPlacementPointer':
+          onPlacementPointer?.call(call.arguments == true);
           break;
         case 'dispose':
           _channel.invokeMethod<void>("dispose");
