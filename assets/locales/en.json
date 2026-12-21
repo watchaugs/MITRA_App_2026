@@ -574,6 +574,13 @@
   "ar_narration_languages_toast": "Narration in {n} languages — tap 🌐 to switch",
   "quiz_locked_rule": "Answer every question to finish the quiz. You can't leave midway — one try per question.",
   "quiz_locked_tip": "Finish the quiz to leave",
+  "quiz_leave_title": "Leave the quiz?",
+  "quiz_leave_body": "Your answers are saved. Open this quiz again within 7 days to continue from question {n}.",
+  "quiz_leave_stay": "Stay",
+  "quiz_leave_go": "Leave",
+  "quiz_leave_tip": "Leave the quiz",
+  "quiz_start_rule": "One try per question. If you leave, you'll continue from here next time.",
+  "learn_quiz_continue": "Continue · {done}/{total}",
   "quiz_zoom_hint": "Pinch or double-tap to zoom · drag to look around",
   "quiz_zoom_picture": "Zoom picture",
   "common_close": "Close"

@@ -42,10 +42,11 @@ class MitraBackButtonHandler with WidgetsBindingObserver {
     debugPrint('🔙 Back: $loc');
     if (ctx == null) return false;
 
-    // A quiz in progress: stay on it until every question is answered.
+    // A quiz in progress: ask "Leave the quiz?" (the quiz screen saves the
+    // answers and leaves itself if the student says Leave).
     if (QuizExitLock.active && loc.startsWith('/quiz/')) {
       QuizExitLock.onBlocked?.call();
-      return true; // handled — nothing is popped
+      return true; // handled — nothing is popped here
     }
 
     // The bottom-nav TAB routes. Back from a tab goes to Home (like a normal

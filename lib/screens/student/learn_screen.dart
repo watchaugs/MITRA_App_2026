@@ -49,6 +49,8 @@ import '../../providers/translation_provider.dart'; // ✨ Added for language fi
 import '../../providers/tr_ext.dart';
 import '../../widgets/orbit_explorer.dart';
 import '../../stores/module_progress_store.dart';
+import '../../services/quiz_resume.dart'; // "Continue · 4/10" on quiz tiles
+import '../../theme/theme_provider.dart' show sharedPreferencesProvider;
 import '../../stores/ar_pack_store.dart';
 import '../../services/topic_cache.dart'; // next 3 + last 3 topics on the phone
 import '../ar/narration_source.dart'; // Opus or AAC for this phone
@@ -193,7 +195,13 @@ class LearnScreen extends ConsumerStatefulWidget {
       });
       return;
     }
-    context.push('/quiz/$id');
+    // Back from the quiz (finished or left midway): refresh the tiles, so a
+    // quiz left midway shows "Continue · 4/10".
+    context.push('/quiz/$id').whenComplete(() {
+      if (context.mounted) {
+        ref.read(moduleProgressTickProvider.notifier).state++;
+      }
+    });
   }
 
   @override

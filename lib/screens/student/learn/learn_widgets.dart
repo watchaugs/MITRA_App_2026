@@ -230,6 +230,11 @@ class _SubjectSection extends ConsumerWidget {
     // #8b: the student's chosen UI/narration language (for availability badge).
     final myLang = ref.watch(translationProvider).langCode.toLowerCase();
     final progress = ref.watch(moduleProgressStoreProvider);
+    // A quiz left midway (saved on the phone) → "Continue · 4/10" on its tile.
+    final prefs = ref.read(sharedPreferencesProvider);
+    final me = ref.read(currentUserProvider)?.id ?? '';
+    ({int answered, int total})? resumeOf(QuizSummary q) =>
+        QuizResume.peek(prefs, QuizSets.idsOf(q.id), me);
 
     // AR-watch % needed to unlock a quiz. Dashboard-configurable; 85 until the
     // setting loads or if the fetch fails.
@@ -431,6 +436,7 @@ class _SubjectSection extends ConsumerWidget {
                     onTap: onQuizTap,
                     bestPct: best,
                     locked: !watched,
+                    resume: resumeOf(matchedQuiz),
                     onLockedTap: () => _showWatchArFirstDialog(
                         context, arWatchThreshold, () => onArTap(ar.id)),
                   ),
@@ -484,6 +490,7 @@ class _SubjectSection extends ConsumerWidget {
                   onTap: onQuizTap,
                   bestPct: progress.bestPct(q.id),
                   locked: linked.isNotEmpty && !watchedAny,
+                  resume: resumeOf(q),
                   onLockedTap: linked.isEmpty
                       ? null
                       : () => _showWatchArFirstDialog(context, arWatchThreshold,
@@ -510,6 +517,8 @@ class _QuizTile extends StatelessWidget {
   // tapping it fires onLockedTap (the "watch the AR first" dialog) instead.
   final bool locked;
   final VoidCallback? onLockedTap;
+  // Left midway: answered so far / questions → "Continue · 4/10".
+  final ({int answered, int total})? resume;
 
   const _QuizTile({
     required this.quiz,
@@ -517,6 +526,7 @@ class _QuizTile extends StatelessWidget {
     this.bestPct = 0,
     this.locked = false,
     this.onLockedTap,
+    this.resume,
   });
 
   @override
@@ -529,6 +539,7 @@ class _QuizTile extends StatelessWidget {
       label: '${quiz.title}. '
           '${quiz.questionCount} questions. '
           '${locked ? 'Locked. Finish the AR module first. ' : ''}'
+          '${resume != null && !locked ? 'Half done: ${resume!.answered} of ${resume!.total} answered. ' : ''}'
           '${quiz.topic.isNotEmpty ? 'Topic: ${quiz.topic}.' : ''}'
           '${quiz.avgScore > 0 ? ' Average score ${quiz.avgScore.toStringAsFixed(0)} percent.' : ''}',
       child: ExcludeSemantics(
@@ -559,7 +570,11 @@ class _QuizTile extends StatelessWidget {
                   Expanded(
                     child: _QuizInfo(title: quiz.title, topic: quiz.topic),
                   ),
-                  if (bestPct > 0) ...[
+                  if (resume != null && !locked) ...[
+                    const SizedBox(width: 8),
+                    _ContinueChip(
+                        answered: resume!.answered, total: resume!.total),
+                  ] else if (bestPct > 0) ...[
                     const SizedBox(width: 8),
                     _ScoreBadge(pct: bestPct),
                   ] else if (quiz.avgScore > 0) ...[
@@ -577,6 +592,34 @@ class _QuizTile extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+// "Continue · 4/10": a quiz left midway (answers saved on the phone).
+class _ContinueChip extends ConsumerWidget {
+  final int answered;
+  final int total;
+  const _ContinueChip({required this.answered, required this.total});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: MitraColors.saffron.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(MitraRadius.pill),
+        border: Border.all(color: MitraColors.saffron.withValues(alpha: 0.4)),
+      ),
+      child: Text(
+        context.trp(ref, 'learn_quiz_continue', 'Continue · {done}/{total}',
+            {'done': '$answered', 'total': '$total'}),
+        style: const TextStyle(
+            fontFamily: 'Baloo2',
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: MitraColors.saffron),
       ),
     );
   }

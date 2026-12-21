@@ -30,7 +30,8 @@ import '../../providers/translation_provider.dart'; // language taken
 import '../../fun/fun_cards.dart'; // markEngaged (meets the subject hero)
 import 'quiz_rounds.dart'; // picture + sequence rounds
 import '../../widgets/math_text.dart'; // x², H₂O, fractions, roots
-import '../../services/quiz_exit_lock.dart'; // no leaving mid-quiz
+import '../../services/quiz_exit_lock.dart'; // ask before leaving mid-quiz
+import '../../services/quiz_resume.dart'; // half-done quiz: resume, 7-day reset
 
 class QuizScreen extends ConsumerStatefulWidget {
   final String quizId;
@@ -51,6 +52,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
   bool _canAdvance = false; // ✨ NEW: Locks the next button to enforce reading
   bool _locked =
       false; // true from the first question until the last is answered
+  bool _askingLeave = false; // the "Leave the quiz?" check is open
   DateTime _quizStartTime = DateTime.now();
   DateTime _questionStartTime = DateTime.now();
 
@@ -83,12 +85,62 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
     super.dispose();
   }
 
-  // ── No leaving until every question is answered ─────────────────────────
-  // Stops opening a quiz, seeing a question, leaving and retrying until right.
+  // ── Leaving midway: ask first, then save and go ─────────────────────────
+  // While the quiz runs, back / back gesture / ✕ ask "Leave the quiz?". The
+  // answers given so far are saved; opening the quiz again continues at the
+  // first unanswered question (answered ones stay as given — one try each).
   void _setLock(bool on) {
     _locked = on;
     QuizExitLock.active = on;
-    QuizExitLock.onBlocked = on ? _showRule : null;
+    QuizExitLock.onBlocked = on ? _confirmLeave : null;
+  }
+
+  /// The question the student will continue from (1-based).
+  int get _resumeAt {
+    final i = _studentAnswers.indexWhere((a) => a == null);
+    return (i < 0 ? _questions.length - 1 : i) + 1;
+  }
+
+  Future<void> _confirmLeave() async {
+    if (!mounted) return;
+    // Back pressed while the check is open: same as "Stay".
+    if (_askingLeave) {
+      Navigator.of(context, rootNavigator: true).maybePop();
+      return;
+    }
+    _askingLeave = true;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ref.trNow('quiz_leave_title', 'Leave the quiz?')),
+        content: Text(ref.trpNow(
+            'quiz_leave_body',
+            "Your answers are saved. Open this quiz again within 7 days to continue from question {n}.",
+            {'n': '$_resumeAt'})),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(ref.trNow('quiz_leave_stay', 'Stay')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(ref.trNow('quiz_leave_go', 'Leave')),
+          ),
+        ],
+      ),
+    );
+    _askingLeave = false;
+    if (leave != true || !mounted) return;
+    // Answers are saved after each one; save again so the 7 days count
+    // from leaving.
+    if (_studentAnswers.any((a) => a != null)) await _saveProgress();
+    if (!mounted) return;
+    setState(() => _setLock(false));
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/student/learn');
+    }
   }
 
   void _showRule({bool resumed = false}) {
@@ -100,15 +152,15 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
       duration: const Duration(seconds: 3),
       backgroundColor: Colors.black.withValues(alpha: 0.85),
       content: Row(children: [
-        const Icon(Icons.lock_outline, color: Colors.white, size: 18),
+        const Icon(Icons.info_outline, color: Colors.white, size: 18),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             resumed
                 ? ref.trNow('quiz_resumed_rule',
                     'Resuming your quiz — answers already given stay as they are.')
-                : ref.trNow('quiz_locked_rule',
-                    "Answer every question to finish the quiz. You can't leave midway — one try per question."),
+                : ref.trNow('quiz_start_rule',
+                    "One try per question. If you leave, you'll continue from here next time."),
             style: const TextStyle(
                 color: Colors.white, fontFamily: 'Mukta', fontSize: 13),
           ),
@@ -125,13 +177,14 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
     }
   }
 
-  // ── Closing the app mid-quiz resumes it (no fresh start, no second try) ──
+  // ── Leaving or closing the app mid-quiz resumes it (no second try) ──────
   // The answers given so far are saved after every answer. Reopening the quiz
   // continues at the first unanswered question; answered ones stay as given.
+  // A save older than 7 days is dropped (QuizResume.maxAge): a fresh start.
   // One quiz, many languages: results, resume and analytics use the set key.
   String get _qid => QuizSets.keyOf(widget.quizId);
 
-  String get _progressKey => '${PrefKeys.quizInProgressPrefix}$_qid';
+  String get _progressKey => QuizResume.keyFor(_qid);
   // Saved before this update (under the language copy's own id).
   String get _oldProgressKey =>
       '${PrefKeys.quizInProgressPrefix}${widget.quizId}';
@@ -151,6 +204,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
             // Time spent answering so far (not wall-clock), so a resumed
             // quiz doesn't count the time the app was closed.
             'elapsed_s': DateTime.now().difference(_quizStartTime).inSeconds,
+            'saved_at': DateTime.now().millisecondsSinceEpoch, // 7-day reset
           }));
     } catch (_) {/* not saved: the quiz simply runs on */}
   }
@@ -174,8 +228,10 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
       final m = jsonDecode(raw) as Map<String, dynamic>;
       final answers = (m['answers'] as List?) ?? const [];
       final me = ref.read(currentUserProvider)?.id ?? '';
-      // Another student, or the quiz changed since: start fresh.
+      // Another student, the quiz changed since, or left over 7 days ago:
+      // start fresh.
       if (m['student'] != me ||
+          QuizResume.expired(m) ||
           m['n'] != _questions.length ||
           answers.length != _questions.length) {
         await _clearProgress();
@@ -238,7 +294,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
         _loading = false;
         _quizStartTime = DateTime.now();
       });
-      // A real quiz: no way out until the last question is answered.
+      // A real quiz: leaving midway asks first (answers are kept).
       if (_questions.isNotEmpty) {
         final done = await _restoreProgress();
         if (!mounted) return;
@@ -509,11 +565,11 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
     // so the background animation is consistent with the rest of the app.
     return Stack(
       children: [
-        // Back gesture / system back while the quiz runs → stay, show the rule.
+        // Back gesture / system back while the quiz runs → "Leave the quiz?".
         PopScope(
           canPop: !_locked,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) _showRule();
+            if (!didPop) unawaited(_confirmLeave());
           },
           child: const SizedBox.shrink(),
         ),
@@ -534,13 +590,11 @@ class _QuizScreenState extends ConsumerState<QuizScreen>
                   fontSize: 16,
                   color: Colors.white),
             ),
-            // While the quiz runs the ✕ is a lock: tapping it shows the rule.
+            // ✕ while the quiz runs asks "Leave the quiz?" (answers kept).
             leading: IconButton(
-                tooltip:
-                    ref.trNow('quiz_locked_tip', 'Finish the quiz to leave'),
-                icon: Icon(_locked ? Icons.lock_outline : Icons.close,
-                    color: Colors.white70),
-                onPressed: () => _locked ? _showRule() : context.pop()),
+                tooltip: ref.trNow('quiz_leave_tip', 'Leave the quiz'),
+                icon: const Icon(Icons.close, color: Colors.white70),
+                onPressed: () => _locked ? _confirmLeave() : context.pop()),
           ),
           body: Padding(
             padding: const EdgeInsets.fromLTRB(
