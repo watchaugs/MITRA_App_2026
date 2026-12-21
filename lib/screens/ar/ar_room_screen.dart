@@ -10,6 +10,7 @@
 // Audio:  audioplayers.
 // ═══════════════════════════════════════════════════════════════════════════
 import 'dart:io';
+import 'dart:math' as math;
 import 'narration_pauser.dart';
 import 'narration_source.dart'; // narration saved on the phone → starts at once
 import '../../providers/tr_ext.dart';
@@ -38,6 +39,7 @@ import 'package:ar_flutter_plugin_2/datatypes/hittest_result_types.dart';
 import '../../constants/colors.dart';
 import '../../services/achievement_engine.dart';
 import '../../services/ar_model_cache.dart';
+import '../../services/walk_in_spec.dart'; // life-size walk-in models
 import '../../providers/telemetry_provider.dart';
 import '../../services/telemetry_service.dart';
 import '../../stores/module_progress_store.dart';
@@ -56,6 +58,8 @@ class ArRoomScreen extends ConsumerStatefulWidget {
   final Map<String, String>? audios; // multi-language narration {lang: url}
   final Map<String, String>? audiosAac; // AAC fallback {lang: url}
   final VoidCallback? onNativeLoadFailed;
+  // Set when the topic has a life-size walk-in lesson → "Walk inside".
+  final VoidCallback? onWalkIn;
 
   const ArRoomScreen({
     super.key,
@@ -65,6 +69,7 @@ class ArRoomScreen extends ConsumerStatefulWidget {
     this.audios,
     this.audiosAac,
     this.onNativeLoadFailed,
+    this.onWalkIn,
   });
 
   static const String _bundledAsset = 'assets/ar/models/mitra_demo_spin.glb';
@@ -96,6 +101,9 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
   double _rotY = 0.0; // rotation about the vertical (Y) axis, in radians
   Timer? _spinTimer; // drives smooth hold-to-spin
   vm.Vector3 _basePosition = vm.Vector3.zero(); // upright world placement point
+  // Set when the model says it is life-size (walk-in): placed at 100% with the
+  // student at its start point, facing into it. Null for ordinary models.
+  WalkInSpec? _walkIn;
 
   // Rotation tuning.
   static const double _pi = 3.141592653589793;
@@ -162,6 +170,47 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
     NarrationSource.prefetch(_audios, _audiosAac,
         single: widget.audioUrl, first: _activeLang);
     unawaited(_resolveLanguages()); // refines the language menu only
+    unawaited(
+        _checkWalkIn()); // life-size model? (reads the file's header only)
+  }
+
+  // Reads only the start of the model file. Done early so the student is told
+  // to find open ground BEFORE placing; re-checked at placement (cached copy).
+  Future<void> _checkWalkIn() async {
+    final spec = await WalkInSpec.fromGlbUrl(widget.modelUrl);
+    if (!mounted || spec == null) return;
+    setState(() {
+      _walkIn = spec;
+      if (!_placed) _hint = _walkInFindHint();
+    });
+  }
+
+  String _walkInFindHint() {
+    final space = _walkIn?.spaceLabel ?? '';
+    return ref
+        .trNow('ar_walkin_find',
+            'Life-size! Stand at one end of open, flat ground ({space}), then tap the ground just ahead of you.')
+        .replaceAll(' ({space})', space.isEmpty ? '' : ' ($space)')
+        .replaceAll('{space}', space);
+  }
+
+  // Turn a walk-in model so its start view points away from the phone: the
+  // student stands at the entrance looking in. 0 when the pose is unknown.
+  Future<double> _walkInYaw(vm.Vector3 at) async {
+    try {
+      final cam = await _sessionManager.getCameraPose();
+      if (cam == null) return 0.0;
+      final c = cam.getTranslation();
+      final dx = at.x - c.x, dz = at.z - c.z;
+      if (dx * dx + dz * dz < 1e-4) return 0.0;
+      // rotateY(a) turns the model's -Z (its start view) to (-sin a, 0, -cos a).
+      var a = math.atan2(-dx, -dz) - (_walkIn?.startHeading ?? 0) * _pi / 180;
+      a %= _twoPi;
+      if (a < 0) a += _twoPi;
+      return a;
+    } catch (_) {
+      return 0.0;
+    }
   }
 
   // Compute which languages this student may choose for THIS model, then start
@@ -411,6 +460,21 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
                         context.go('/student/learn');
                       }
                     }),
+                    // "Walk inside": closes this AR session; Learn opens the
+                    // same topic's life-size walk-in lesson.
+                    if (widget.onWalkIn != null) ...[
+                      const SizedBox(width: 10),
+                      Semantics(
+                        button: true,
+                        label: context.tr(
+                            ref, 'ar_walk_inside_btn', 'Walk inside'),
+                        child: _roundBtn(Icons.directions_walk, () {
+                          _closing = true;
+                          _audio.stop().catchError((_) {});
+                          widget.onWalkIn?.call();
+                        }),
+                      ),
+                    ],
                     const Spacer(),
                     // Language chip (shows only if ≥2 languages are available).
                     if (_availableLangs.length >= 2) ...[
@@ -587,8 +651,9 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
     // Use it to tell the student the floor is ready.
     _sessionManager.onPlaneDetected = (_) {
       if (!mounted || _placed) return;
-      setState(() => _hint =
-          ref.trNow('ar_tap_floor', 'Tap the floor to place the model.'));
+      setState(() => _hint = _walkIn != null
+          ? _walkInFindHint()
+          : ref.trNow('ar_tap_floor', 'Tap the floor to place the model.'));
     };
     // Tapping the placed model replays its animation + narration.
     _objectManager.onNodeTap = (nodes) => _replay();
@@ -633,15 +698,22 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
       nodeUri = await _ensureLocalModel();
       nodeType = NodeType.fileSystemAppFolderGLB;
     }
+    // Life-size model? (from the copy on the phone when the early check had no
+    // network).
+    if (isRemote) _walkIn ??= await WalkInSpec.fromGlbUrl(nodeUri);
+    if (!mounted) return;
     // Extract ONLY the world translation from the hit pose so the model stands
     // strictly upright along world Y (gravity). Building on hit.worldTransform
     // would bake in a tilted plane normal → rotateY would tumble it like a wheel
     // on a wall instead of spinning upright like a top.
     _basePosition = hit.worldTransform.getTranslation();
-    _modelScale = 0.3;
+    // Walk-in models are built in real metres: 100%, turned to face away from
+    // the student. Everything else starts at 30%.
+    _modelScale = _walkIn != null ? 1.0 : 0.3;
     _modelY = 0.0;
     _modelZ = 0.0;
-    _rotY = 0.0;
+    _rotY = _walkIn != null ? await _walkInYaw(_basePosition) : 0.0;
+    if (!mounted) return;
 
     final node = ARNode(
       type: nodeType,
@@ -675,8 +747,11 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
       _showLanguageToast();
       setState(() {
         _placed = true;
-        _hint = ref.trNow('ar_placed_walk_around_it_tap_it',
-            'Placed! Walk around it. Tap it to replay · use the buttons to move & rotate.');
+        _hint = _walkIn != null
+            ? ref.trNow('ar_walkin_placed',
+                'Life-size! Walk in slowly. Keep looking up from the screen and watch where you step.')
+            : ref.trNow('ar_placed_walk_around_it_tap_it',
+                'Placed! Walk around it. Tap it to replay · use the buttons to move & rotate.');
       });
       _maybeShowCoach(); // first-ever placement → show control hints once
     } else {
@@ -849,7 +924,9 @@ class _ArRoomScreenState extends ConsumerState<ArRoomScreen> {
 
     setState(() {
       _placed = false;
-      _hint = ref.trNow('ar_tap_floor', 'Tap the floor to place the model.');
+      _hint = _walkIn != null
+          ? _walkInFindHint()
+          : ref.trNow('ar_tap_floor', 'Tap the floor to place the model.');
     });
   }
 

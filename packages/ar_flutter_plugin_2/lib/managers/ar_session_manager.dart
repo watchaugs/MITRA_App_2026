@@ -56,12 +56,30 @@ class ARSessionManager {
     }
   }
 
+  /// A pose from Android: the SceneView 4 port sends
+  /// {position: {x,y,z}, rotation: {x,y,z,w}}; older builds sent 16 numbers.
+  /// (MITRA fix: the map form used to fail the List cast, so these always
+  /// returned null.)
+  static Matrix4? _poseFrom(dynamic raw) {
+    if (raw is List) return const MatrixConverter().fromJson(raw);
+    if (raw is Map) {
+      final p = raw['position'], r = raw['rotation'];
+      if (p is! Map || r is! Map) return null;
+      double d(Object? v) => (v as num).toDouble();
+      return Matrix4.compose(
+        Vector3(d(p['x']), d(p['y']), d(p['z'])),
+        Quaternion(d(r['x']), d(r['y']), d(r['z']), d(r['w'])),
+        Vector3.all(1.0),
+      );
+    }
+    return null;
+  }
+
   /// Returns the camera pose in Matrix4 format with respect to the world coordinate system of the [ARView]
   Future<Matrix4?> getCameraPose() async {
     try {
-      final serializedCameraPose =
-          await _channel.invokeMethod<List<dynamic>>('getCameraPose', {});
-      return MatrixConverter().fromJson(serializedCameraPose!);
+      return _poseFrom(
+          await _channel.invokeMethod<dynamic>('getCameraPose', {}));
     } catch (e) {
       print('Error caught: ' + e.toString());
       return null;
@@ -74,11 +92,9 @@ class ARSessionManager {
       if (anchor.name.isEmpty) {
         throw Exception("Anchor can not be resolved. Anchor name is empty.");
       }
-      final serializedCameraPose =
-          await _channel.invokeMethod<List<dynamic>>('getAnchorPose', {
+      return _poseFrom(await _channel.invokeMethod<dynamic>('getAnchorPose', {
         "anchorId": anchor.name,
-      });
-      return MatrixConverter().fromJson(serializedCameraPose!);
+      }));
     } catch (e) {
       print('Error caught: ' + e.toString());
       return null;

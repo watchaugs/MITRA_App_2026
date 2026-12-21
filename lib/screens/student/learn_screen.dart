@@ -52,7 +52,7 @@ import '../../stores/module_progress_store.dart';
 import '../../stores/ar_pack_store.dart';
 import '../../services/topic_cache.dart'; // next 3 + last 3 topics on the phone
 import '../ar/narration_source.dart'; // Opus or AAC for this phone
-import '../ar/ar_entry_screen.dart' show kOpenedFromLearn;
+import '../ar/ar_entry_screen.dart' show kOpenedFromLearn, kWalkInJump;
 import '../auth/state_language_map.dart'; // consentLangForState
 import '../../models/quiz_model.dart';
 import 'package:path_provider/path_provider.dart';
@@ -587,6 +587,9 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
                                 return const SizedBox.shrink();
                               }
 
+                              // Opens a lesson; "Walk inside" in a tabletop
+                              // lesson closes it and opens its walk-in here.
+                              late final ValueChanged<String> openAr;
                               return _SubjectSection(
                                 subject: entry.key,
                                 quizzes: entry.value,
@@ -595,12 +598,13 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
                                     arCatalog?.audiosByLangById ?? const {},
                                 quizIdsByArId:
                                     arCatalog?.quizIdsByArId ?? const {},
+                                walkInById: arCatalog?.walkInById ?? const {},
                                 allArBySubject: arBySubject,
                                 hideHeader: _selectedSubject !=
                                     'All', // ✨ Hides redundant headings when filtered!
                                 onQuizTap: (id) => LearnScreen._navigateToQuiz(
                                     context, ref, id),
-                                onArTap: (id) {
+                                onArTap: openAr = (id) {
                                   // Remember this as the last-opened lesson so
                                   // Home's "Continue Learning" card shows REAL
                                   // data (title/subject/topic/%), not a stub.
@@ -698,20 +702,44 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
                                     final vv = arCatalog?.videoViewById[id];
                                     if (vv != null) qp.add('vview=$vv');
                                   }
+                                  // Life-size walk-in: this lesson IS one
+                                  // (walk=<space>), or a tabletop lesson with
+                                  // its walk-in right next to it in the same
+                                  // topic (walkin=<that lesson's title>).
+                                  final walkIns = arCatalog?.walkInById ??
+                                      const <String, String>{};
+                                  final walkInSib = walkIns.containsKey(id)
+                                      ? null
+                                      : _walkInSibling(
+                                          filteredArLessons, id, walkIns);
+                                  if (walkIns.containsKey(id)) {
+                                    qp.add(
+                                        'walk=${Uri.encodeComponent(walkIns[id]!)}');
+                                  } else if (walkInSib != null) {
+                                    qp.add(
+                                        'walkin=${Uri.encodeComponent(walkInSib.title)}');
+                                  }
                                   final query =
                                       qp.isEmpty ? '' : '?${qp.join('&')}';
                                   // Refresh locks + header counters when the
                                   // student comes back (AR progress is saved
                                   // while watching, but nothing told Learn).
                                   context
-                                      .push('/student/ar/$id$query',
+                                      .push<Object?>('/student/ar/$id$query',
                                           extra: kOpenedFromLearn)
-                                      .whenComplete(() {
+                                      .then((result) {
                                     if (!mounted) return;
                                     ref
                                         .read(
                                             moduleProgressTickProvider.notifier)
                                         .state++;
+                                    // "Walk inside": the tabletop lesson has
+                                    // closed (its AR/3D view is gone), so the
+                                    // walk-in opens on its own.
+                                    final sib = walkInSib;
+                                    if (result == kWalkInJump && sib != null) {
+                                      openAr(sib.id);
+                                    }
                                   });
                                 },
                               );

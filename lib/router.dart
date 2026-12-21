@@ -465,6 +465,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 videoSound: state.uri.queryParameters['vsound'],
                 videoView: state.uri.queryParameters['vview'],
                 chromaColor: state.uri.queryParameters['chroma'],
+                // Life-size walk-in: this lesson is one (space it needs), or
+                // a walk-in of the same topic to offer ("Walk inside").
+                walkInSpace: state.uri.queryParameters['walk'],
+                walkInTitle: state.uri.queryParameters['walkin'],
               ),
       ),
     ],

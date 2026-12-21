@@ -204,6 +204,8 @@ class _SubjectSection extends ConsumerWidget {
   final ValueChanged<String> onArTap;
   final Map<String, Map<String, String>> audiosByLangById; // #8b
   final Map<String, List<String>> quizIdsByArId; // tree-linked quizzes
+  // Life-size walk-in lessons: id -> space needed ('' if not given).
+  final Map<String, String> walkInById;
   // Every subject's lessons (before the language/class filter), so a quiz
   // whose lesson sits under another subject name still waits for it.
   final Map<String, List<ArLessonRec>> allArBySubject;
@@ -217,6 +219,7 @@ class _SubjectSection extends ConsumerWidget {
     required this.onArTap,
     this.audiosByLangById = const {},
     this.quizIdsByArId = const {},
+    this.walkInById = const {},
     this.allArBySubject = const {},
   });
 
@@ -338,6 +341,13 @@ class _SubjectSection extends ConsumerWidget {
             final widgets = <Widget>[];
             final shownQuizIds = <String>{};
             bool prevMastered = true; // first module in the subject is open
+            // The last openable module: a tabletop model and a life-size
+            // walk-in of the same topic next to each other are ONE module seen
+            // two ways — the second opens with the first and doesn't move the
+            // chain (so "Walk inside" from the tabletop is never locked).
+            String? prevTopic;
+            bool prevWalkIn = false;
+            bool prevUnlocked = true;
             for (int i = 0; i < arLessons.length; i++) {
               final ar = arLessons[i];
 
@@ -358,7 +368,13 @@ class _SubjectSection extends ConsumerWidget {
                 continue;
               }
 
-              final unlocked = (i == 0) || prevMastered;
+              final walkIn = walkInById.containsKey(ar.id);
+              final topicKey = _topicKey(ar.topic);
+              final sameModule = (walkIn || prevWalkIn) &&
+                  topicKey.isNotEmpty &&
+                  topicKey == prevTopic;
+              final unlocked =
+                  sameModule ? prevUnlocked : ((i == 0) || prevMastered);
               final matchedQuiz = quizFor(ar);
               // Quiz results are stored under the QUIZ id.
               final best = progress.bestPct(matchedQuiz?.id ?? ar.id);
@@ -375,6 +391,7 @@ class _SubjectSection extends ConsumerWidget {
                   bestPct: best,
                   questionCount: qCount,
                   subjectEmoji: _emojiFor(subject),
+                  walkInSpace: walkInById[ar.id],
                   // NEW until the student starts it (some narration heard or
                   // a quiz score).
                   isNew: unlocked &&
@@ -426,9 +443,14 @@ class _SubjectSection extends ConsumerWidget {
 
               // Chain: the next module needs THIS one mastered (its quiz at the
               // mastery %). A module with no quiz counts once it has been watched.
-              prevMastered = matchedQuiz != null
-                  ? progress.isMastered(matchedQuiz.id)
-                  : progress.arWatchedPct(ar.id) >= arWatchThreshold;
+              if (!sameModule) {
+                prevMastered = matchedQuiz != null
+                    ? progress.isMastered(matchedQuiz.id)
+                    : progress.arWatchedPct(ar.id) >= arWatchThreshold;
+              }
+              prevTopic = topicKey;
+              prevWalkIn = walkIn;
+              prevUnlocked = unlocked;
             }
 
             // Quizzes with no AR module in this list. One still linked to a
@@ -578,6 +600,9 @@ class _ArTile extends ConsumerWidget {
   final int watchThreshold;
   final String subjectEmoji; // the module's subject icon
   final bool isNew; // unlocked, not started yet → glow + NEW badge
+  // Life-size walk-in model: the open space it needs ('' if not given);
+  // null for an ordinary (tabletop) model.
+  final String? walkInSpace;
 
   const _ArTile({
     required this.lesson,
@@ -592,6 +617,7 @@ class _ArTile extends ConsumerWidget {
     this.watchThreshold = 85,
     this.subjectEmoji = '📖',
     this.isNew = false,
+    this.walkInSpace,
   });
 
   @override
@@ -743,6 +769,48 @@ class _ArTile extends ConsumerWidget {
                 ),
             ],
           ),
+          // Walk-in · life-size: tells it apart from the same topic's
+          // tabletop model before the student opens it.
+          if (walkInSpace != null && !comingSoon) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: MitraColors.saffron.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(MitraRadius.pill),
+                  border: Border.all(
+                      color: MitraColors.saffron.withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.directions_walk,
+                        size: 14, color: MitraColors.saffron),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        walkInSpace!.isEmpty
+                            ? context.tr(ref, 'student_walkin_badge',
+                                'Walk-in · life-size')
+                            : context.trp(
+                                ref,
+                                'student_walkin_badge_space',
+                                'Walk-in · life-size · about {space}',
+                                {'space': walkInSpace!}),
+                        style: const TextStyle(
+                            fontFamily: 'Baloo2',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: MitraColors.saffron),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           // Viewing progress: how much of the narration has been heard and
           // whether that's enough to open the quiz.
           if (unlocked && !comingSoon) ...[

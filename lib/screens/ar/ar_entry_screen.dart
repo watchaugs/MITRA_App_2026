@@ -15,6 +15,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../constants/colors.dart';
 import 'ar_room_screen.dart';
@@ -34,6 +35,10 @@ import '../../providers/tr_ext.dart';
 /// loaded; the router sends it to Learn instead (SEC-021).
 const kOpenedFromLearn = 'mitra-learn';
 
+/// A lesson closes with this result when the student taps "Walk inside":
+/// Learn then opens the same topic's life-size walk-in lesson.
+const kWalkInJump = 'mitra-walk-in';
+
 class ArEntryScreen extends ConsumerStatefulWidget {
   final String topicId;
   final String? modelUrl; // Draco _lite.glb (the 3D viewer decodes Draco)
@@ -48,6 +53,11 @@ class ArEntryScreen extends ConsumerStatefulWidget {
   final String? videoSound; // 'video' | 'narration'
   final String? videoView; // first view: '3d' | 'video'
   final String? chromaColor;
+  // Life-size walk-in model: open space it needs ('' = not given); null for
+  // an ordinary (tabletop) model.
+  final String? walkInSpace;
+  // Title of the same topic's walk-in lesson → offers "Walk inside".
+  final String? walkInTitle;
 
   const ArEntryScreen({
     super.key,
@@ -64,6 +74,8 @@ class ArEntryScreen extends ConsumerStatefulWidget {
     this.videoSound,
     this.videoView,
     this.chromaColor,
+    this.walkInSpace,
+    this.walkInTitle,
   });
 
   @override
@@ -177,6 +189,11 @@ class _ArEntryScreenState extends ConsumerState<ArEntryScreen> {
     final hasMarker = hasWebMarker || hasNativeMarker;
     // Video-only lesson: scanning the page is the only way to view it.
     final chosen = (!hasModel && hasVideo) ? _ViewMode.marker : _chosen;
+    // The same topic's life-size walk-in (only when Learn can open it).
+    final walkInTo =
+        (widget.walkInTitle ?? '').trim().isNotEmpty && context.canPop()
+            ? widget.walkInTitle!.trim()
+            : null;
 
     // Marker AR chosen → native ARCore image tracking when possible, else the
     // MindAR WebView player (works on any camera phone).
@@ -212,16 +229,20 @@ class _ArEntryScreenState extends ConsumerState<ArEntryScreen> {
     }
 
     // Show the chooser when the phone can do room-AR OR the lesson has a marker
-    // (so even non-ARCore phones get the chooser if "Scan page" is possible).
-    if ((_arCapable || hasMarker) && _chosen == null) {
+    // (so even non-ARCore phones get the chooser if "Scan page" is possible),
+    // or when the topic also has a life-size walk-in to offer.
+    if ((_arCapable || hasMarker || walkInTo != null) && _chosen == null) {
       return _ViewChooser(
         topicId: widget.topicId,
         arCapable: _arCapable,
         hasMarker: hasMarker,
         hasVideo: hasVideo,
+        walkInSpace: widget.walkInSpace,
+        walkInTitle: walkInTo,
         onPickAr: () => setState(() => _chosen = _ViewMode.ar),
         onPick3d: () => setState(() => _chosen = _ViewMode.viewer),
         onPickMarker: () => setState(() => _chosen = _ViewMode.marker),
+        onPickWalkIn: _walkInside,
       );
     }
 
@@ -235,6 +256,7 @@ class _ArEntryScreenState extends ConsumerState<ArEntryScreen> {
         audioUrl: widget.audioUrl,
         audios: widget.audios,
         audiosAac: widget.audiosAac,
+        onWalkIn: walkInTo == null ? null : _walkInside,
         // If native AR can't load the model, drop to the on-screen 3D viewer.
         onNativeLoadFailed: () {
           if (mounted) setState(() => _chosen = _ViewMode.viewer);
@@ -253,7 +275,14 @@ class _ArEntryScreenState extends ConsumerState<ArEntryScreen> {
       audiosAac: widget.audiosAac,
       videoUrl: widget.videoUrl,
       chromaColor: widget.chromaColor,
+      onWalkIn: walkInTo == null ? null : _walkInside,
     );
+  }
+
+  // "Walk inside": close this lesson; Learn opens the walk-in (kWalkInJump),
+  // so only one AR session / 3D view is ever open.
+  void _walkInside() {
+    if (mounted && context.canPop()) context.pop(kWalkInJump);
   }
 }
 
@@ -263,17 +292,25 @@ class _ViewChooser extends ConsumerWidget {
   final bool arCapable;
   final bool hasMarker;
   final bool hasVideo; // the page scan also plays a video
+  // This lesson is life-size: space it needs ('' = not given), else null.
+  final String? walkInSpace;
+  // Title of the same topic's walk-in lesson, else null.
+  final String? walkInTitle;
   final VoidCallback onPickAr;
   final VoidCallback onPick3d;
   final VoidCallback onPickMarker;
+  final VoidCallback onPickWalkIn;
   const _ViewChooser({
     required this.topicId,
     required this.arCapable,
     required this.hasMarker,
     this.hasVideo = false,
+    this.walkInSpace,
+    this.walkInTitle,
     required this.onPickAr,
     required this.onPick3d,
     required this.onPickMarker,
+    required this.onPickWalkIn,
   });
 
   @override
@@ -282,6 +319,7 @@ class _ViewChooser extends ConsumerWidget {
     final accent = ThemeHelper.getActiveHighlight(theme);
     final textPrimary = ThemeHelper.textPrimary(theme);
     final textSecondary = ThemeHelper.textSecondary(theme);
+    final walkIn = walkInSpace != null;
 
     return Scaffold(
       backgroundColor: MitraColors.bgDeep,
@@ -323,13 +361,24 @@ class _ViewChooser extends ConsumerWidget {
                   // Room AR only on ARCore-capable phones.
                   if (arCapable) ...[
                     _choiceCard(
-                      icon: Icons.view_in_ar,
-                      title: context.tr(ref, 'ar_view_in_your_room_ar',
-                          'View in your room (AR)'),
-                      subtitle: context.tr(
-                          ref,
-                          'ar_place_the_model_on_the_floor',
-                          'Place the model on the floor and walk around it.'),
+                      icon: walkIn ? Icons.directions_walk : Icons.view_in_ar,
+                      title: walkIn
+                          ? context.tr(ref, 'ar_walk_inside_life_size',
+                              'Walk inside (life-size)')
+                          : context.tr(ref, 'ar_view_in_your_room_ar',
+                              'View in your room (AR)'),
+                      // The space it needs, before the camera opens.
+                      subtitle: !walkIn
+                          ? context.tr(ref, 'ar_place_the_model_on_the_floor',
+                              'Place the model on the floor and walk around it.')
+                          : walkInSpace!.isEmpty
+                              ? context.tr(ref, 'ar_walk_inside_open_space',
+                                  'Needs a large open space, like a playground. Then walk through it with your phone.')
+                              : context.trp(
+                                  ref,
+                                  'ar_walk_inside_space',
+                                  'Needs open ground about {space}, like a playground. Then walk through it with your phone.',
+                                  {'space': walkInSpace!}),
                       onTap: onPickAr,
                       accent: accent,
                       textPrimary: textPrimary,
@@ -341,10 +390,11 @@ class _ViewChooser extends ConsumerWidget {
                     icon: Icons.threed_rotation,
                     title: context.tr(
                         ref, 'ar_view_on_screen_3d', 'View on screen (3D)'),
-                    subtitle: context.tr(
-                        ref,
-                        'ar_spin_and_zoom_the_model_right',
-                        'Spin and zoom the model right on your screen.'),
+                    subtitle: walkIn
+                        ? context.tr(ref, 'ar_walk_on_screen',
+                            'Walk through it on your screen with the arrow pad.')
+                        : context.tr(ref, 'ar_spin_and_zoom_the_model_right',
+                            'Spin and zoom the model right on your screen.'),
                     onTap: onPick3d,
                     accent: accent,
                     textPrimary: textPrimary,
@@ -363,6 +413,20 @@ class _ViewChooser extends ConsumerWidget {
                           : context.tr(ref, 'ar_point_your_camera_at_the_page',
                               'Point your camera at the page to see the model on it.'),
                       onTap: onPickMarker,
+                      accent: accent,
+                      textPrimary: textPrimary,
+                      textSecondary: textSecondary,
+                    ),
+                  ],
+                  // The same topic's life-size walk-in lesson.
+                  if (walkInTitle != null) ...[
+                    const SizedBox(height: 14),
+                    _choiceCard(
+                      icon: Icons.directions_walk,
+                      title: context.tr(ref, 'ar_walk_inside_life_size',
+                          'Walk inside (life-size)'),
+                      subtitle: walkInTitle!,
+                      onTap: onPickWalkIn,
                       accent: accent,
                       textPrimary: textPrimary,
                       textSecondary: textSecondary,

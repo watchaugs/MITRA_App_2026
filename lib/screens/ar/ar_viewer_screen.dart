@@ -21,16 +21,20 @@
 // With no ?glb (demo mode) a bundled model is shown so AR works offline.
 // ═══════════════════════════════════════════════════════════════════════════
 import 'dart:async';
+import 'dart:convert'; // walk-in model settings → the viewer's JavaScript
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:model_viewer_plus/model_viewer_plus.dart';
+import 'package:webview_flutter/webview_flutter.dart'
+    show WebViewController; // walk mode controls
 import 'package:audioplayers/audioplayers.dart';
 import 'narration_pauser.dart';
 import 'narration_source.dart'; // narration saved on the phone → starts at once
 import '../../services/ar_video_cache.dart'; // loopback server for kept files
 import '../../services/topic_cache.dart'; // next / recent topics kept on the phone
+import '../../services/walk_in_spec.dart'; // life-size walk-in models
 import '../../constants/colors.dart';
 import '../../services/achievement_engine.dart';
 import '../../theme/theme_provider.dart';
@@ -58,6 +62,8 @@ class ArViewerScreen extends ConsumerStatefulWidget {
   final Map<String, String>? audiosAac; // AAC fallback {lang: url}
   final String? videoUrl; // ?video=
   final String? chromaColor; // ?chroma=
+  // Set when the topic has a life-size walk-in lesson → "Walk inside".
+  final VoidCallback? onWalkIn;
 
   const ArViewerScreen({
     super.key,
@@ -70,6 +76,7 @@ class ArViewerScreen extends ConsumerStatefulWidget {
     this.audiosAac,
     this.videoUrl,
     this.chromaColor,
+    this.onWalkIn,
   });
 
   // Bundled demo model (offline-safe). Drop any valid .glb into
@@ -88,10 +95,11 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
 
   Future<void> _findLocalModel() async {
     String? local;
+    String? remote;
     try {
       final n = widget.nativeModelUrl?.trim();
       final d = widget.modelUrl?.trim();
-      final remote = (n != null && n.isNotEmpty) ? n : d;
+      remote = (n != null && n.isNotEmpty) ? n : d;
       final kept = await TopicCache.instance.pathFor(remote);
       if (kept != null) {
         local = await ArVideoCache.instance.urlForFile(kept);
@@ -106,7 +114,161 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
       _localModel = local;
       _modelChecked = true;
     });
+    // Life-size model? Checked alongside the model load (the file's header
+    // only), so ordinary models open exactly as fast as before.
+    unawaited(_loadWalkIn(local ?? remote));
   }
+
+  // ── Walk mode (life-size walk-in models) ─────────────────────────────────
+  // The model says it is walk-in inside its own file. Once the page has the
+  // model, the viewer switches to eye height inside it: drag to look around,
+  // the arrow pad walks and turns, walls and the model's edge stop the walk.
+  WalkInSpec? _walkIn;
+  WebViewController? _web;
+  bool _pageReady = false; // the model page has loaded its model
+  bool _walkStarted = false;
+  Timer? _walkTimer;
+
+  Future<void> _loadWalkIn(String? url) async {
+    final spec = await WalkInSpec.fromGlbUrl(url);
+    if (spec == null || !mounted) return;
+    setState(() => _walkIn = spec);
+    _maybeStartWalk();
+  }
+
+  void _maybeStartWalk() {
+    final spec = _walkIn, web = _web;
+    if (_walkStarted || spec == null || web == null || !_pageReady) return;
+    if (!mounted) return;
+    setState(() => _walkStarted = true); // shows the walk pad
+    web
+        .runJavaScript(
+            'window.MITRA_WALK = ${jsonEncode(spec.toJson())};$_walkJs')
+        .catchError((_) {});
+  }
+
+  void _walk(String js) =>
+      _web?.runJavaScript('window.mitraWalk && $js').catchError((_) {});
+
+  // Hold a pad button: repeat every 50 ms (1.2 m/s walking, 80°/s turning).
+  void _startWalk(String js) {
+    _walkTimer?.cancel();
+    _walk(js);
+    _walkTimer =
+        Timer.periodic(const Duration(milliseconds: 50), (_) => _walk(js));
+  }
+
+  void _stopWalk() {
+    _walkTimer?.cancel();
+    _walkTimer = null;
+  }
+
+  Widget _walkPad(Color accent) {
+    Widget btn(IconData icon, String js, {bool hold = true}) => GestureDetector(
+          onTapDown: hold ? (_) => _startWalk(js) : null,
+          onTapUp: hold ? (_) => _stopWalk() : null,
+          onTapCancel: hold ? _stopWalk : null,
+          onTap: hold ? null : () => _walk(js),
+          child: Container(
+            width: 54,
+            height: 54,
+            margin: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.55),
+              shape: BoxShape.circle,
+              border: Border.all(color: accent.withValues(alpha: 0.6)),
+            ),
+            child: Icon(icon, color: Colors.white, size: hold ? 32 : 22),
+          ),
+        );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        btn(Icons.keyboard_arrow_up, 'mitraWalk.step(1)'),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          btn(Icons.keyboard_arrow_left, 'mitraWalk.turn(4)'),
+          btn(Icons.my_location, 'mitraWalk.reset()', hold: false),
+          btn(Icons.keyboard_arrow_right, 'mitraWalk.turn(-4)'),
+        ]),
+        btn(Icons.keyboard_arrow_down, 'mitraWalk.step(-1)'),
+      ],
+    );
+  }
+
+  static const String _walkJs = r'''(function () {
+  // MITRA walk mode for life-size (walk-in) models. Injected after the model
+  // page has loaded. The camera stands at eye height inside the model, dragging
+  // looks around, and the app's arrow buttons call mitraWalk.step / turn.
+  // Config comes from the model file itself (window.MITRA_WALK).
+  if (window.mitraWalk) return;
+  var C = window.MITRA_WALK || {};
+  var W = C.walkable || [];
+  var EYE = +C.eyeHeight || 1.4;
+  var HEAD = +C.startHeading || 0;
+  var pos = { x: 0, z: 0 };
+  function mv() { return document.querySelector('model-viewer'); }
+  // The model's walking spaces are already kept off the walls.
+  function inside(x, z) {
+    if (!W.length) return true;
+    for (var i = 0; i < W.length; i++) {
+      var r = W[i];
+      if (x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]) return true;
+    }
+    return false;
+  }
+  function orbit() {
+    try { return mv().getCameraOrbit(); } catch (e) { return { theta: 0, phi: Math.PI / 2, radius: 0.05 }; }
+  }
+  function jump() { var m = mv(); if (m && m.jumpCameraToGoal) m.jumpCameraToGoal(); }
+  function target() {
+    var m = mv();
+    if (m) m.cameraTarget = pos.x.toFixed(3) + 'm ' + EYE + 'm ' + pos.z.toFixed(3) + 'm';
+  }
+  function setup() {
+    var m = mv();
+    if (!m) return;
+    m.autoRotate = false;
+    m.disableZoom = true;
+    m.interactionPrompt = 'none';
+    m.interpolationDecay = 60;
+    m.minCameraOrbit = 'auto 20deg 0.05m';
+    m.maxCameraOrbit = 'auto 160deg 0.05m';
+    m.minFieldOfView = '60deg';
+    m.maxFieldOfView = '60deg';
+    m.fieldOfView = '60deg';
+    window.mitraWalk.reset();
+  }
+  window.mitraWalk = {
+    // dir: +1 forward, -1 back; metres per call (0.06 every 50 ms = walking pace)
+    step: function (dir, metres) {
+      var t = orbit().theta, d = (metres || 0.06) * dir;
+      var nx = pos.x - Math.sin(t) * d, nz = pos.z - Math.cos(t) * d;
+      if (inside(nx, nz)) { pos.x = nx; pos.z = nz; }
+      else if (inside(nx, pos.z)) { pos.x = nx; }       // slide along a wall
+      else if (inside(pos.x, nz)) { pos.z = nz; }
+      target(); jump();
+    },
+    // deg: + turns left, - turns right
+    turn: function (deg) {
+      var m = mv(), o = orbit();
+      if (!m) return;
+      m.cameraOrbit = (o.theta * 180 / Math.PI + deg).toFixed(2) + 'deg ' + (o.phi * 180 / Math.PI).toFixed(2) + 'deg 0.05m';
+      jump();
+    },
+    // back to the start point, looking into the model
+    reset: function () {
+      var m = mv();
+      pos.x = 0; pos.z = 0;
+      if (m) m.cameraOrbit = HEAD + 'deg 90deg 0.05m';
+      target(); jump();
+    },
+    where: function () { return [pos.x, pos.z, orbit().theta]; }
+  };
+  var m0 = mv();
+  if (m0 && m0.loaded) setup();
+  else if (m0) m0.addEventListener('load', setup, { once: true });
+})();
+''';
 
   // AR-view XP through the same achievement engine as AR room (one XP path,
   // one set of analytics). Given once: when the narration (or page video) is
@@ -262,6 +424,38 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
       );
     } catch (_) {}
   }
+
+  // "Walk inside": closes this lesson; Learn opens the same topic's life-size
+  // walk-in lesson.
+  Widget _walkInPill(Color accent) => GestureDetector(
+        onTap: () {
+          _stopNarration();
+          widget.onWalkIn?.call();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(MitraRadius.pill),
+            border: Border.all(color: accent.withValues(alpha: 0.5)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.directions_walk, color: accent, size: 14),
+              const SizedBox(width: 6),
+              Text(
+                context.tr(ref, 'ar_walk_inside_btn', 'Walk inside'),
+                style: const TextStyle(
+                    fontFamily: 'Baloo2',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+      );
 
   Widget _languageChip() {
     final accent = ThemeHelper.getActiveHighlight(ref.watch(themeProvider));
@@ -444,6 +638,7 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
     final player = _audio;
     player.stop().catchError((_) {});
     _gestureTimer?.cancel();
+    _walkTimer?.cancel();
     _pauser.dispose();
     if (_arStart != null &&
         DateTime.now().difference(_arStart!).inSeconds >= 60) {
@@ -530,6 +725,7 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
                         src: src,
                         alt: 'A 3D model for ${widget.topicId}',
                         onWebViewCreated: (controller) {
+                          _web = controller;
                           debugPrint(
                               '🟣 ModelViewer WebView created (${wPx}x$hPx) for src=$src');
                         },
@@ -602,7 +798,11 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
                         autoPlay: true,
                         javascriptChannels: {
                           JavascriptChannel('MitraModel',
-                              onMessageReceived: (_) => _onModelShown()),
+                              onMessageReceived: (_) {
+                            _onModelShown();
+                            _pageReady = true;
+                            _maybeStartWalk();
+                          }),
                         },
                       ),
               ),
@@ -641,37 +841,50 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
                           _languageChip(),
                           const SizedBox(width: 10),
                         ],
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.5),
-                            borderRadius:
-                                BorderRadius.circular(MitraRadius.pill),
-                            border: Border.all(
-                                color: accent.withValues(alpha: 0.5)),
+                        // "Walk inside" takes the "AR Lesson" label's place
+                        // (keeps the bar within narrow screens).
+                        if (widget.onWalkIn != null)
+                          _walkInPill(accent)
+                        else
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.5),
+                              borderRadius:
+                                  BorderRadius.circular(MitraRadius.pill),
+                              border: Border.all(
+                                  color: accent.withValues(alpha: 0.5)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.view_in_ar, color: accent, size: 14),
+                                const SizedBox(width: 6),
+                                Text(
+                                  context.tr(ref, 'ar_ar_lesson', 'AR Lesson'),
+                                  style: TextStyle(
+                                      fontFamily: 'Baloo2',
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12,
+                                      color: Colors.white),
+                                ),
+                              ],
+                            ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.view_in_ar, color: accent, size: 14),
-                              const SizedBox(width: 6),
-                              Text(
-                                context.tr(ref, 'ar_ar_lesson', 'AR Lesson'),
-                                style: TextStyle(
-                                    fontFamily: 'Baloo2',
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 12,
-                                    color: Colors.white),
-                              ),
-                            ],
-                          ),
-                        ),
                       ],
                     ),
                   ),
                 ),
               ),
+
+              // ── Walk pad (life-size walk-in models only) ─────────────────
+              if (_walkIn != null && _walkStarted && !_showGestures)
+                Positioned(
+                  right: 12,
+                  bottom: 12,
+                  child: SafeArea(child: _walkPad(accent)),
+                ),
 
               // ── Finger-gesture guide (bottom card, doesn't block the model) ─
               Positioned(
@@ -745,23 +958,36 @@ class _ArViewerScreenState extends ConsumerState<ArViewerScreen> {
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              tip(
-                  Icons.touch_app,
-                  context.tr(ref, 'ar_rotate', 'Rotate'),
-                  context.tr(ref, 'ar_gesture_turn_body',
-                      'Drag with one finger to turn it around.')),
-              tip(
-                  Icons.pinch,
-                  context.tr(ref, 'ar_gesture_zoom_title', 'Zoom'),
-                  context.tr(ref, 'ar_gesture_zoom_body',
-                      'Pinch with two fingers to make it bigger or smaller.')),
-              tip(
-                  Icons.open_with,
-                  context.tr(ref, 'ar_move', 'Move'),
-                  context.tr(ref, 'ar_gesture_move_body',
-                      'Drag with two fingers to move it on the screen.')),
-            ],
+            children: _walkIn != null
+                ? [
+                    tip(
+                        Icons.touch_app,
+                        context.tr(ref, 'ar_walk_look_title', 'Look around'),
+                        context.tr(ref, 'ar_walk_look_body',
+                            'Drag with one finger to look around.')),
+                    tip(
+                        Icons.directions_walk,
+                        context.tr(ref, 'ar_walk_walk_title', 'Walk'),
+                        context.tr(ref, 'ar_walk_walk_body',
+                            'Hold ▲ to walk, ▼ to step back, ◀ ▶ to turn. ◎ takes you back to the start.')),
+                  ]
+                : [
+                    tip(
+                        Icons.touch_app,
+                        context.tr(ref, 'ar_rotate', 'Rotate'),
+                        context.tr(ref, 'ar_gesture_turn_body',
+                            'Drag with one finger to turn it around.')),
+                    tip(
+                        Icons.pinch,
+                        context.tr(ref, 'ar_gesture_zoom_title', 'Zoom'),
+                        context.tr(ref, 'ar_gesture_zoom_body',
+                            'Pinch with two fingers to make it bigger or smaller.')),
+                    tip(
+                        Icons.open_with,
+                        context.tr(ref, 'ar_move', 'Move'),
+                        context.tr(ref, 'ar_gesture_move_body',
+                            'Drag with two fingers to move it on the screen.')),
+                  ],
           ),
           Align(
             alignment: Alignment.centerRight,

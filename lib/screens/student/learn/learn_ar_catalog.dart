@@ -43,6 +43,9 @@ class ArCatalog {
   // Quizzes linked to this lesson's topic in the dashboard's Curriculum tree
   // (manifest v3). These decide which quiz the AR watch-gate controls.
   final Map<String, List<String>> quizIdsByArId;
+  // Life-size walk-in lessons: id -> open space needed ("28 × 32 m", or ''
+  // when the model doesn't say). Absent = an ordinary (tabletop) model.
+  final Map<String, String> walkInById;
   final bool territorySupported; // false = outside MITRA's approved area
   const ArCatalog({
     required this.bySubject,
@@ -59,6 +62,7 @@ class ArCatalog {
     this.videoSoundById = const {},
     this.videoViewById = const {},
     this.quizIdsByArId = const {},
+    this.walkInById = const {},
     this.territorySupported = true,
   });
 }
@@ -103,6 +107,34 @@ void _readVideoMeta(
   if (v == '3d' || v == 'video') view[id] = v;
 }
 
+// Life-size walk-in lesson: the dashboard reads the model's own marker on
+// upload and sends walk_in: { space: [width, length] } (metres).
+void _readWalkIn(Map l, String id, Map<String, String> out) {
+  final w = l['walk_in'];
+  if (w is! Map) return;
+  final s = w['space'];
+  out[id] = (s is List && s.length == 2 && s.every((v) => v is num && v > 0))
+      ? '${(s[0] as num).round()} × ${(s[1] as num).round()} m'
+      : '';
+}
+
+/// The life-size walk-in of [id]'s topic, when it sits right next to [id] in
+/// the Learn list (the two then share one lock — see _SubjectSection).
+ArLessonRec? _walkInSibling(
+    List<ArLessonRec> lessons, String id, Map<String, String> walkIns) {
+  final open = lessons.where((l) => !l.locked).toList();
+  final at = open.indexWhere((l) => l.id == id);
+  if (at < 0) return null;
+  final topic = _topicKey(open[at].topic);
+  if (topic.isEmpty) return null;
+  for (final j in [at + 1, at - 1]) {
+    if (j < 0 || j >= open.length) continue;
+    final l = open[j];
+    if (walkIns.containsKey(l.id) && _topicKey(l.topic) == topic) return l;
+  }
+  return null;
+}
+
 ArCatalog? _catalogFromManifest(dynamic data) {
   if (data is! Map) return null;
   final classes = data['classes'];
@@ -121,6 +153,7 @@ ArCatalog? _catalogFromManifest(dynamic data) {
   final videoSoundById = <String, String>{};
   final videoViewById = <String, String>{};
   final quizIdsByArId = <String, List<String>>{};
+  final walkInById = <String, String>{};
   for (final c in classes) {
     if (c is! Map) continue;
     final className = (c['class_name'] ?? c['class'] ?? '').toString();
@@ -186,6 +219,7 @@ ArCatalog? _catalogFromManifest(dynamic data) {
           final img = _absMedia((l['target_image_url'] ?? '').toString());
           if (img.isNotEmpty) targetImageById[id] = img;
           _readVideoMeta(l, id, videoRegionById, videoSoundById, videoViewById);
+          _readWalkIn(l, id, walkInById);
           final qids = l['quiz_ids'];
           if (qids is List && qids.isNotEmpty) {
             quizIdsByArId[id] = qids.map((e) => e.toString()).toList();
@@ -210,6 +244,7 @@ ArCatalog? _catalogFromManifest(dynamic data) {
     videoSoundById: videoSoundById,
     videoViewById: videoViewById,
     quizIdsByArId: quizIdsByArId,
+    walkInById: walkInById,
     territorySupported: true,
   );
 }
@@ -387,6 +422,7 @@ Future<ArCatalog> _loadArCatalog(Ref ref) async {
   final videoViewById = <String, String>{};
   final audiosByLangById = <String, Map<String, String>>{};
   final audiosAacByLangById = <String, Map<String, String>>{};
+  final walkInById = <String, String>{};
 
   if (raw is List) {
     for (final item in raw) {
@@ -421,6 +457,7 @@ Future<ArCatalog> _loadArCatalog(Ref ref) async {
       final img = _absMedia((m['target_image_url'] ?? '').toString());
       if (img.isNotEmpty) targetImageById[id] = img;
       _readVideoMeta(m, id, videoRegionById, videoSoundById, videoViewById);
+      _readWalkIn(m, id, walkInById);
       // Multi-language narration (now sent by /ar-topics too).
       for (final entry in [
         ('audios', audiosByLangById),
@@ -464,6 +501,7 @@ Future<ArCatalog> _loadArCatalog(Ref ref) async {
     videoRegionById: videoRegionById,
     videoSoundById: videoSoundById,
     videoViewById: videoViewById,
+    walkInById: walkInById,
     territorySupported: territorySupported,
   );
 }
