@@ -397,6 +397,9 @@ final arWatchThresholdProvider = FutureProvider<int>((ref) async {
       // Locks/badges re-check against the new bar.
       if (changed) ref.read(moduleProgressTickProvider.notifier).state++;
     }
+    // Progress backup cadence in days (dashboard; missing → 1 day).
+    await ProgressSyncService.cacheCadence(
+        ref.read(sharedPreferencesProvider), res.data['progress_backup_days']);
     final v = res.data['ar_watch_threshold'];
     final n = v is num ? v.toInt() : int.tryParse('$v');
     if (n != null && n >= 1 && n <= 100) return n;

@@ -211,7 +211,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _cacheUser(user); // persist so the next launch restores instantly
     await startTelemetryIfConsented(user.id);
     unawaited(syncTopicsWithTerritory()); // topics only while allowed
-    // Cloud copy of progress: every 10 days (and first merge if never done).
+    // Cloud copy of progress: when it changed and the dashboard's cadence
+    // (default 1 day) has passed; first merge if this phone never has.
     try {
       unawaited(ref.read(progressSyncServiceProvider).pushIfDue(user.id));
     } catch (_) {/* Isar unavailable → no progress sync */}
@@ -417,11 +418,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
             .flushNow()
             .timeout(const Duration(seconds: 5));
       } catch (_) {}
+      // (Only when something changed since the last confirmed save: no
+      // extra write when the student already saved or nothing is new.)
       try {
-        await ref
-            .read(progressSyncServiceProvider)
-            .push(user.id)
-            .timeout(const Duration(seconds: 5));
+        final sync = ref.read(progressSyncServiceProvider);
+        if (await sync.hasUnsavedChanges(user.id)) {
+          await sync
+              .push(user.id, wait: const Duration(seconds: 4))
+              .timeout(const Duration(seconds: 6));
+        }
       } catch (_) {}
     }
     if (user != null) {

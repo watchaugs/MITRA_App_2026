@@ -9,6 +9,7 @@ import 'widgets/consent_manager.dart';
 import 'package:go_router/go_router.dart';
 import 'widgets/settings_group.dart';
 import 'widgets/data_rights_section.dart';
+import 'widgets/sign_out_guard.dart'; // warns if progress isn't saved
 import 'widgets/feedback_dialog.dart';
 import '../../providers/tr_ext.dart';
 import '../../services/achievement_engine.dart';
@@ -303,8 +304,8 @@ class StudentProfileScreen extends ConsumerWidget {
                             shape: RoundedRectangleBorder(
                                 borderRadius:
                                     BorderRadius.circular(MitraRadius.pill))),
-                        onPressed: () =>
-                            ref.read(authProvider.notifier).logout(),
+                        // Warns first if progress isn't saved to the account.
+                        onPressed: () => signOutWithBackupCheck(context, ref),
                         child: Text(
                             context.tr(ref, 'profile_sign_out', 'Sign Out'),
                             style: const TextStyle(

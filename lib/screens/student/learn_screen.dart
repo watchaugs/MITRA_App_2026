@@ -50,6 +50,7 @@ import '../../providers/tr_ext.dart';
 import '../../widgets/orbit_explorer.dart';
 import '../../stores/module_progress_store.dart';
 import '../../services/quiz_resume.dart'; // "Continue · 4/10" on quiz tiles
+import '../../services/progress_sync_service.dart'; // backup cadence
 import '../../theme/theme_provider.dart' show sharedPreferencesProvider;
 import '../../stores/ar_pack_store.dart';
 import '../../services/topic_cache.dart'; // next 3 + last 3 topics on the phone

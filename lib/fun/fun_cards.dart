@@ -120,6 +120,89 @@ Future<void> markEngaged(WidgetRef ref, String id) async {
   tick.state++;
 }
 
+// ── Cloud copy (progress_sync_service.dart) ──
+// Hero cards, cards already viewed, hero visibility and this week's counts,
+// so a reinstall or a new phone brings them back. Lists are sorted so the
+// same progress always gives the same snapshot (no needless uploads).
+Map<String, dynamic> exportFunProgress(SharedPreferences prefs) {
+  final store = CardStore(prefs);
+  final seen = store.seen.toList()..sort();
+  final engaged = engagedIds(prefs).toList()..sort();
+  final week = prefs.getInt(_kWeek);
+  return {
+    'cards': store.unlocked,
+    'cardsSeen': seen,
+    'engaged': engaged,
+    if (week != null)
+      'week': {
+        'start': week,
+        'lessons': prefs.getInt(_kWeekLessons) ?? 0,
+        'quizzes': prefs.getInt(_kWeekQuizzes) ?? 0,
+      },
+  };
+}
+
+/// Merges a cloud copy into the phone: union of cards (earliest day kept),
+/// union of viewed cards and opened ids, and the higher week count when both
+/// are for the same week (a newer week wins). Returns true if anything changed.
+Future<bool> mergeFunProgress(
+    SharedPreferences prefs, Map<String, dynamic> cloud) async {
+  var changed = false;
+
+  final cards = CardStore(prefs).unlocked;
+  final cCards = cloud['cards'];
+  if (cCards is Map) {
+    for (final e in cCards.entries) {
+      final id = e.key.toString();
+      final day = e.value is num ? (e.value as num).toInt() : null;
+      if (id.isEmpty || day == null) continue;
+      final mine = cards[id];
+      if (mine == null || day < mine) {
+        cards[id] = day;
+        changed = true;
+      }
+    }
+    if (changed) await prefs.setString(_kCards, jsonEncode(cards));
+  }
+
+  Future<bool> union(String key, Object? list) async {
+    if (list is! List) return false;
+    final have = (prefs.getStringList(key) ?? const <String>[]).toSet();
+    final before = have.length;
+    have.addAll(list.whereType<String>().where((s) => s.isNotEmpty));
+    if (have.length == before) return false;
+    await prefs.setStringList(key, have.toList());
+    return true;
+  }
+
+  if (await union(_kCardsSeen, cloud['cardsSeen'])) changed = true;
+  if (await union(_kEngaged, cloud['engaged'])) changed = true;
+
+  final w = cloud['week'];
+  if (w is Map && w['start'] is num) {
+    final cStart = (w['start'] as num).toInt();
+    final cLessons = (w['lessons'] as num?)?.toInt() ?? 0;
+    final cQuizzes = (w['quizzes'] as num?)?.toInt() ?? 0;
+    final mine = prefs.getInt(_kWeek);
+    if (mine == null || cStart > mine) {
+      await prefs.setInt(_kWeek, cStart);
+      await prefs.setInt(_kWeekLessons, cLessons);
+      await prefs.setInt(_kWeekQuizzes, cQuizzes);
+      changed = true;
+    } else if (cStart == mine) {
+      if (cLessons > (prefs.getInt(_kWeekLessons) ?? 0)) {
+        await prefs.setInt(_kWeekLessons, cLessons);
+        changed = true;
+      }
+      if (cQuizzes > (prefs.getInt(_kWeekQuizzes) ?? 0)) {
+        await prefs.setInt(_kWeekQuizzes, cQuizzes);
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
 final cardStoreProvider = Provider<CardStore>((ref) {
   ref.watch(cardTickProvider);
   return CardStore(ref.watch(sharedPreferencesProvider));

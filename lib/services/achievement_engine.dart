@@ -193,6 +193,49 @@ class AchievementEngine {
       await col.put(profile);
     });
   }
+
+  // Per-lesson XP record (TopicProgress), so a restored lesson is not paid
+  // XP a second time and heroes count the same lessons as before.
+  // Sorted by topicId: the same progress always gives the same snapshot.
+  Future<Map<String, dynamic>> exportTopics() async {
+    final rows = await isar.collection<TopicProgress>().where().findAll();
+    rows.sort((a, b) => a.topicId.compareTo(b.topicId));
+    return {
+      for (final r in rows)
+        if (r.topicId.isNotEmpty)
+          r.topicId: {
+            'ar': r.hasViewedAr,
+            'quiz': r.hasPassedQuiz,
+            'arXp': r.arXpEarned,
+            'quizXp': r.quizXpEarned,
+            'syn': r.synergyApplied,
+          },
+    };
+  }
+
+  // MAX-WINS: flags OR'd, XP per lesson the higher of the two. Does not touch
+  // totalXp (mergeProfile already takes the higher total).
+  Future<void> mergeTopics(Map<String, dynamic> cloud) async {
+    if (cloud.isEmpty) return;
+    await isar.writeTxn(() async {
+      final col = isar.collection<TopicProgress>();
+      for (final e in cloud.entries) {
+        final id = e.key;
+        final m = e.value;
+        if (id.isEmpty || m is! Map) continue;
+        final p = await col.filter().topicIdEqualTo(id).findFirst() ??
+            (TopicProgress()..topicId = id);
+        final arXp = (m['arXp'] as num?)?.toInt() ?? 0;
+        final quizXp = (m['quizXp'] as num?)?.toInt() ?? 0;
+        p.hasViewedAr = p.hasViewedAr || m['ar'] == true;
+        p.hasPassedQuiz = p.hasPassedQuiz || m['quiz'] == true;
+        p.synergyApplied = p.synergyApplied || m['syn'] == true;
+        if (arXp > p.arXpEarned) p.arXpEarned = arXp;
+        if (quizXp > p.quizXpEarned) p.quizXpEarned = quizXp;
+        await col.put(p);
+      }
+    });
+  }
 }
 
 // ═══════════════════════════════════════════════════════

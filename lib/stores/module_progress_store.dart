@@ -410,6 +410,31 @@ class ModuleProgressStore {
     }
   }
 
+  // Home's "Continue Learning" lesson and the day of the last activity (daily
+  // goal), kept in the cloud copy next to the per-lesson map.
+  Map<String, dynamic> exportMisc() {
+    final last = _prefs.getString(_lastModuleKey);
+    final day = _prefs.getInt(_lastActiveKey);
+    return {
+      if (last != null && last.isNotEmpty) 'lastModule': last,
+      if (day != null) 'lastActiveYmd': day,
+    };
+  }
+
+  // The phone's own "Continue Learning" lesson is kept; the cloud's is used
+  // only when the phone has none. The later activity day wins.
+  Future<void> mergeMisc(Map<String, dynamic> cloud) async {
+    final last = cloud['lastModule'];
+    final mine = _prefs.getString(_lastModuleKey);
+    if (last is String && last.isNotEmpty && (mine == null || mine.isEmpty)) {
+      await _prefs.setString(_lastModuleKey, last);
+    }
+    final day = (cloud['lastActiveYmd'] as num?)?.toInt();
+    if (day != null && day > (_prefs.getInt(_lastActiveKey) ?? 0)) {
+      await _prefs.setInt(_lastActiveKey, day);
+    }
+  }
+
   /// Remember the last AR lesson the student opened, so Home's "Continue
   /// Learning" card can show it with real progress. Called when a lesson opens.
   Future<void> recordOpenedModule({

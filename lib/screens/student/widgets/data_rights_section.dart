@@ -3,11 +3,14 @@ import '../../../providers/tr_ext.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import '../../../constants/colors.dart';
+import '../../../services/progress_sync_service.dart';
 import '../../../stores/auth_store.dart';
 
-/// DPDPA data-rights controls: request a copy of your data, or request account
-/// + data deletion. Both write to Firestore `data_requests` (one pending per
+/// "Save my progress now" (cloud copy of progress, with the last save time),
+/// and the DPDPA data-rights controls: request a copy of your data, or request
+/// account + data deletion. Both write to Firestore `data_requests` (one pending per
 /// type); the compliance team actions them from the dashboard. No data is
 /// deleted on-device here.
 class DataRightsSection extends ConsumerStatefulWidget {
@@ -18,6 +21,41 @@ class DataRightsSection extends ConsumerStatefulWidget {
 
 class _DataRightsSectionState extends ConsumerState<DataRightsSection> {
   bool _submitting = false;
+  bool _saving = false;
+
+  Future<void> _saveProgress() async {
+    final uid = ref.read(currentUserProvider)?.id ?? '';
+    if (uid.isEmpty) {
+      _toast(
+          ref.trNow('student_please_sign_in_again', 'Please sign in again.'));
+      return;
+    }
+    setState(() => _saving = true);
+    final r = await ref.read(progressSyncServiceProvider).saveNow(uid);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    _toast(switch (r) {
+      ProgressSaveResult.saved => ref.trNow(
+          'student_progress_saved', 'Progress saved to your account.'),
+      ProgressSaveResult.queued => ref.trNow('student_progress_queued',
+          "No internet right now. It will be saved when you're online."),
+      ProgressSaveResult.notSaved => ref.trNow('student_progress_not_saved',
+          "Couldn't save now. Try again with internet, from your home state."),
+    });
+  }
+
+  String _lastSavedLine() {
+    final uid = ref.read(currentUserProvider)?.id ?? '';
+    final at = uid.isEmpty
+        ? null
+        : ref.read(progressSyncServiceProvider).lastSavedAt(uid);
+    if (at == null) {
+      return ref.trNow(
+          'student_progress_not_saved_yet', 'Not saved to your account yet');
+    }
+    return ref.trpNow('student_progress_last_saved', 'Last saved: {time}',
+        {'time': DateFormat('d MMM, h:mm a').format(at)});
+  }
 
   FirebaseFirestore get _db => FirebaseFirestore.instanceFor(
       app: Firebase.app(), databaseId: '(default)');
@@ -125,6 +163,8 @@ class _DataRightsSectionState extends ConsumerState<DataRightsSection> {
       required String label,
       required VoidCallback? onTap,
       Color? labelColor,
+      String? subtitle,
+      bool busy = false,
     }) =>
         ListTile(
           leading: Text(emoji, style: const TextStyle(fontSize: 20)),
@@ -134,14 +174,21 @@ class _DataRightsSectionState extends ConsumerState<DataRightsSection> {
                   fontWeight: FontWeight.w600,
                   fontSize: 15,
                   color: labelColor ?? onSurface)),
-          trailing: _submitting
+          subtitle: subtitle == null
+              ? null
+              : Text(subtitle,
+                  style: TextStyle(
+                      fontFamily: 'Mukta',
+                      fontSize: 12,
+                      color: onSurface.withValues(alpha: 0.55))),
+          trailing: busy
               ? const SizedBox(
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2))
               : Icon(Icons.chevron_right,
                   color: onSurface.withValues(alpha: 0.4)),
-          onTap: _submitting ? null : onTap,
+          onTap: busy ? null : onTap,
         );
 
     return Column(
@@ -165,15 +212,24 @@ class _DataRightsSectionState extends ConsumerState<DataRightsSection> {
           clipBehavior: Clip.antiAlias,
           child: Column(children: [
             tile(
+                emoji: '☁️',
+                label: context.tr(
+                    ref, 'student_save_progress_now', 'Save my progress now'),
+                subtitle: _lastSavedLine(),
+                busy: _saving,
+                onTap: _saveProgress),
+            tile(
                 emoji: '⬇️',
                 label: context.tr(
                     ref, 'student_download_my_data', 'Download my data'),
+                busy: _submitting,
                 onTap: _confirmExport),
             tile(
                 emoji: '🗑️',
                 label: context.tr(
                     ref, 'student_delete_my_account', 'Delete my account'),
                 labelColor: MitraColors.crimson,
+                busy: _submitting,
                 onTap: _confirmDeletion),
           ]),
         ),

@@ -620,5 +620,19 @@
   "consent_policy_updated": "Our Privacy Policy has been updated. Please read it and accept again to continue.",
   "legal_version_line": "Version {v}",
   "quiz_resumed_rule": "Resuming your quiz — answers already given stay as they are.",
-  "student_choose_phone_owner": "Please choose whose phone this is."
+  "student_choose_phone_owner": "Please choose whose phone this is.",
+  "student_save_progress_now": "Save my progress now",
+  "student_progress_last_saved": "Last saved: {time}",
+  "student_progress_not_saved_yet": "Not saved to your account yet",
+  "student_progress_saved": "Progress saved to your account.",
+  "student_progress_queued": "No internet right now. It will be saved when you're online.",
+  "student_progress_not_saved": "Couldn't save now. Try again with internet, from your home state.",
+  "signout_unsaved_title": "Save your progress first?",
+  "signout_unsaved_body": "Some of your progress isn't saved to your account yet. If you sign out and then clear the app's data or reinstall, it will be lost.",
+  "signout_save_and_sign_out": "Save and sign out",
+  "signout_anyway": "Sign out anyway",
+  "signout_save_failed_title": "Couldn't save",
+  "signout_save_failed_body": "Your latest progress couldn't be saved right now (no internet, or you're outside your home state). It stays on this phone. Don't clear the app's data or reinstall until it is saved.",
+  "signout_stay": "Stay signed in",
+  "progress_saving": "Saving…"
 }

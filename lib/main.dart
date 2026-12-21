@@ -25,6 +25,7 @@ import 'services/quiz_offline_service.dart';
 import 'stores/ar_pack_store.dart';
 import 'packs/pack_store.dart';
 import 'stores/auth_store.dart';
+import 'services/progress_sync_service.dart'; // progress backup checks
 import 'services/geo_state_service.dart';
 import 'services/territory_service.dart'; // TerritoryGate (home-state rule)
 import 'services/telemetry_batch_buffer.dart';
@@ -262,7 +263,22 @@ class _MitraAppState extends ConsumerState<MitraApp>
       _refreshPacks(); // at most every 30 min
       _checkPolicies(); // at most every 30 min
     }
+    // Progress backup: back on screen or sent to the background → upload if
+    // progress changed and the dashboard's cadence (default 1 day) has passed.
+    if (state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.paused) {
+      _checkProgressBackup();
+    }
     super.didChangeAppLifecycleState(state);
+  }
+
+  void _checkProgressBackup() {
+    if (!mounted) return;
+    try {
+      final user = ref.read(authProvider).user;
+      if (user == null) return;
+      unawaited(ref.read(progressSyncServiceProvider).pushIfDue(user.id));
+    } catch (_) {/* Isar unavailable → no progress sync */}
   }
 
   // Packs for the student's state (all-India packs until it is known).
